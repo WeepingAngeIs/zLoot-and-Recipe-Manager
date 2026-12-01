@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:chest",
+  "pools": [{
+    "name": "same_item_other_source",
+    "rolls": 1,
+    "entries": [{"type": "minecraft:item", "name": "loot_recipe_manager_test:relic"}]
+  }]
+}

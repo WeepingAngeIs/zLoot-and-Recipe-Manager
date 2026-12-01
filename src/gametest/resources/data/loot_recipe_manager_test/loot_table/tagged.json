@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:chest",
+  "pools": [{
+    "name": "expanded_tag",
+    "rolls": 1,
+    "entries": [{"type": "minecraft:tag", "name": "loot_recipe_manager_test:relic_pool", "expand": true, "weight": 2}]
+  }]
+}

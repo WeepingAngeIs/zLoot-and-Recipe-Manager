@@ -1,0 +1,73 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+
+group = 'dev.anya.lootrecipe'
+version = '0.1.0-beta.1'
+base { archivesName = 'Loot-and-Recipe-Manager-1.21.1-neoforge' }
+java { toolchain.languageVersion = JavaLanguageVersion.of(21); withSourcesJar() }
+repositories { mavenCentral() }
+
+sourceSets {
+    gametest {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+    clientSmoke {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+configurations {
+    gametestImplementation.extendsFrom implementation
+    gametestRuntimeOnly.extendsFrom runtimeOnly
+    clientSmokeImplementation.extendsFrom implementation
+    clientSmokeRuntimeOnly.extendsFrom runtimeOnly
+}
+dependencies {
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+neoForge {
+    version = '21.1.249'
+    addModdingDependenciesTo sourceSets.gametest
+    addModdingDependenciesTo sourceSets.clientSmoke
+    mods {
+        loot_recipe_manager { sourceSet sourceSets.main }
+        loot_recipe_manager_test { sourceSet sourceSets.gametest }
+        loot_recipe_manager_smoke { sourceSet sourceSets.clientSmoke }
+    }
+    runs {
+        client { client(); loadedMods = [mods.loot_recipe_manager] }
+        server { server(); programArgument '--nogui'; loadedMods = [mods.loot_recipe_manager] }
+        gameTestServer {
+            type = 'gameTestServer'
+            sourceSet = sourceSets.gametest
+            gameDirectory = file('run-gametest')
+            loadedMods = [mods.loot_recipe_manager, mods.loot_recipe_manager_test]
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'loot_recipe_manager_test'
+        }
+        clientSmoke {
+            client()
+            sourceSet = sourceSets.clientSmoke
+            gameDirectory = file('run-client-smoke')
+            loadedMods = [mods.loot_recipe_manager, mods.loot_recipe_manager_smoke]
+            systemProperty 'loot_recipe_manager.clientSmoke', 'true'
+            programArguments.addAll('--width', '640', '--height', '480')
+        }
+        inGameEvidence {
+            client()
+            sourceSet = sourceSets.clientSmoke
+            gameDirectory = file('run-ingame-evidence')
+            loadedMods = [mods.loot_recipe_manager, mods.loot_recipe_manager_test, mods.loot_recipe_manager_smoke]
+            systemProperty 'loot_recipe_manager.inGameEvidence', 'true'
+            programArguments.addAll('--width', '1280', '--height', '720')
+        }
+    }
+}
+test { useJUnitPlatform(); testLogging { events 'passed', 'skipped', 'failed' } }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.withType(Jar).configureEach { preserveFileTimestamps = false; reproducibleFileOrder = true }
+tasks.named('jar') { manifest { attributes 'Implementation-Title': 'Loot and Recipe Manager', 'Implementation-Version': project.version } }

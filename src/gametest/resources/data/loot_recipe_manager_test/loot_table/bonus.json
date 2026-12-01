@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:chest",
+  "pools": [{
+    "name": "modifier_bonus",
+    "rolls": 1,
+    "entries": [{"type": "minecraft:item", "name": "minecraft:gold_nugget"}]
+  }]
+}

@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.anya.lootrecipe.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["ResourceScanMixin"],
+  "injectors": {"defaultRequire": 1}
+}

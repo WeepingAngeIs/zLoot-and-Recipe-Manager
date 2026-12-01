@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "loot_recipe_manager_test:relic",
+    "minecraft:diamond",
+    {"id": "absent_fixture:optional_item", "required": false}
+  ]
+}

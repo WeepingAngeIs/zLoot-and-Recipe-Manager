@@ -1,0 +1,27 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="loot_recipe_manager"
+version="0.1.0-beta.1"
+displayName="Loot and Recipe Manager"
+authors="anya6666"
+description='''Permission-checked recipe and loot source management with previews, backups and rollback. No rules are enabled by default.'''
+
+[[mixins]]
+config="loot_recipe_manager.mixins.json"
+
+[[dependencies.loot_recipe_manager]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.249,21.2)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.loot_recipe_manager]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"

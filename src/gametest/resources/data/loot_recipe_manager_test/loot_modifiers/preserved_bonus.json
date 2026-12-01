@@ -1,0 +1,8 @@
+{
+  "type": "neoforge:add_table",
+  "conditions": [{
+    "condition": "neoforge:loot_table_id",
+    "loot_table_id": "loot_recipe_manager_test:selected"
+  }],
+  "table": "loot_recipe_manager_test:bonus"
+}

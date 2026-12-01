@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:chest",
+  "pools": [{
+    "name": "never_passes",
+    "rolls": 1,
+    "conditions": [{"condition": "minecraft:random_chance", "chance": 0.0}],
+    "entries": [{"type": "minecraft:item", "name": "loot_recipe_manager_test:relic"}]
+  }]
+}

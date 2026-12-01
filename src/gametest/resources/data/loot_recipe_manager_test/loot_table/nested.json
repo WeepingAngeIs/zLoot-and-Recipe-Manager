@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:chest",
+  "pools": [{
+    "name": "shared_child",
+    "rolls": 1,
+    "entries": [{"type": "minecraft:loot_table", "value": "loot_recipe_manager_test:unrelated"}]
+  }]
+}

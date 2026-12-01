@@ -1,2 +1,91 @@
-# zLoot-and-Recipe-Manager
-z
+# Loot and Recipe Manager
+
+A permission-checked Minecraft **1.21.1 NeoForge** editor for discoverable recipe and loot sources, prepared for Cobblemon Unyielding. The initial overrides are empty. Existing datapacks, configs, player items and progression are preserved.
+
+**Current verification status: source implementation and test fixtures prepared; the first hosted build is pending.** The isolated source push and free hosted verification are explicitly authorized. Execution results will be recorded in the named evidence artifact. See [verification status](docs/verification-status.md).
+
+## Intended use
+
+After a verified test build is available, the same JAR belongs on the server and on administrators' clients that need the screen. The optional network channel is designed to allow other players to join without the client UI mod. This optional-client behavior still requires a real multiplayer handshake test.
+
+Open `/lootmanager` as an operator with permission level 2 or higher. `/lootmanager status` also works from the console. Every server request, preview and final apply rechecks permission; the client cannot grant itself editing rights.
+
+1. Search by item name, namespace, or registry ID.
+2. Select an item and filter its discoverable sources by recipe, chest loot, entity loot, other loot, or modifier resource.
+3. Open a source. “See related entries in same pool” lists the other entries competing for that pool's selection.
+4. Preview a recipe disable, direct source-entry disable, relative-weight change, or restoration of the original resource behavior.
+5. Review scope, original source pack/hash, before/after entries, related weights, shared child-table callers, odds assumptions and progression warnings.
+6. Apply the reviewed change. The server saves a backup, reloads, verifies the loaded result and reports success only after persistence commits. Failed verification restores the previous rules and reloads again.
+
+The Apply control follows the complete preview body. A partially clipped action button is inactive. Previews expire after five minutes and cannot be applied after the server revision changes or by a different player.
+
+## Supported scope and limits
+
+| Source | Discovery | Editing |
+| --- | --- | --- |
+| Captured recipe JSON | Loaded recipe results plus directly declared results | Disable exact recipe ID; restore this manager's override |
+| Direct `minecraft:item` pool entry | Item ID and same-pool siblings | Disable or set weight 0–1,000,000 |
+| Direct `minecraft:tag` pool entry | Loaded, merged runtime members; optional missing items naturally excluded | Whole tag-entry disable/weight only; no per-member exclusion |
+| Direct `minecraft:loot_table` reference | Recursive discovery with cycle/depth bounds; child table navigation | Whole reference disable/weight; editing a shared child affects all callers |
+| Direct `minecraft:empty` entry | Empty outcome and siblings | Disable/weight |
+| Compound/alternative/sequence/custom/dynamic entries | Supported descendants may be discovered; opaque outputs may be absent | Read-only in this beta |
+| Conditional resources | Original conditions preserved; loaded/inactive state shown where known | Supported loaded source entries only; no forcing false conditions true |
+| Global loot modifier JSON | Resources mentioning the item can be listed | Read-only; resource presence does not prove activation or order |
+| Programmatic recipes, scripts, trades, pity, quest/raid rewards | Incomplete or unavailable | Unsupported/read-only; no claim of complete acquisition coverage |
+
+Disabling an entry sets **both weight and quality to zero** so positive luck cannot revive it. A plain weight-zero override preserves original quality and can therefore behave differently under luck. Functions, conditions and entry indices are retained. Whole-entry changes do not modify a shared item tag globally.
+
+Granular removal is supported for a directly listed weapon in a selected table/pool/entry. If a weapon comes from an expanded tag or a shared child table, this version clearly exposes the broader edit scope. It does not pretend that a whole-tag edit removes only the searched weapon. Per-item tag exclusions and safely cloned nested paths are useful next adapters.
+
+“Restore original” removes this manager's override. It does not enable a recipe another datapack disabled, or replace externally configured loot behavior.
+
+### Probability language
+
+A relative weight is not a percent. For simple direct-item/empty pools, the editor can show the entry-selection ratio `w / sum(w)` under vanilla selection semantics. Conditions and quality turn this into a conditional weight share under explicit eligibility/luck assumptions. Tags, nested/compound entries and unsupported weight sums produce unknown odds.
+
+For a restricted fixed-roll pool, `1 - (1 - p)^n` describes at least one selection of that one entry across independent pool rolls. It does not silently aggregate all entries for the item, all pools in a container, external callers, functions or opaque hooks. Final delivered-item and whole-container odds remain unknown where unsupported. No simulated estimates are presented as exact probabilities.
+
+## Storage, scope and rollback
+
+Rules are stored in `config/loot_recipe_manager/`:
+
+- `rules.json`: versioned manager overrides, initially absent/empty.
+- `backups/<uuid>.json`: previous complete rule snapshots.
+- `pending.json`: transaction journal; unfinished work is recovered on process startup.
+- `audit.jsonl`: timestamped admin identity, operation summary and state hashes, with bounded rotation.
+- `exports/`: inert JSON rule exports and captured source audits.
+
+**Scope is the server installation, not one world.** Dedicated instances normally have one server configuration. Integrated worlds opened from the same client instance share these rules. They are initialized before datapack loading to avoid a startup window where configured removals are missing.
+
+Rules pin the canonical JSON SHA-256 of the whole source resource. A changed/missing source fails validation instead of silently retargeting an entry after pool order changes. Backups are likewise revalidated before restoration. If packs have changed, reconcile a copy of the rule set against the new sources; do not delete backups or guess new fingerprints.
+
+Writes use a forced temporary file and atomic rename. Unsupported atomic replacement fails the edit. A prepared transaction journal restores the previous snapshot at process startup; a committed journal is cleaned up only after the saved candidate hash is verified. Disk failure or unverified rollback locks editing and reports the problem. A storage recovery fault requires restarting the complete client/server process after addressing its cause.
+
+Changes affect future loot generation and current recipe availability. Already-generated chest contents, inventories, quest eligibility and advancements are not changed. No action grants items.
+
+Exports contain selected pack IDs, effective captured JSON, source pack IDs, canonical hashes and manager overrides. Canonical JSON hashes are distinct from original archive/raw-byte hashes. Export alone changes no rules. This beta exports inert JSON, not an automatically installed datapack; there is no unreviewed import path.
+
+## Unyielding audit
+
+See [the source audit](docs/unyielding-rule-audit.md) and [its provenance manifest](docs/unyielding-rule-provenance.json).
+
+The latest accessible complete snapshot is **Cobblemon Unyielding 1.0.15**, whose manifest identifies NeoForge **21.1.249**. Its match to the current live server is unverified. It includes Waxweaver in two custom loot tags, whereas a historical CU-Balance archive removes it. Both Waxweaver and Wickpiercer appear in packaged quest requirements. The historical restricted-recipe archive has Charm of Life II disabled but does not contain the two requested Ars restrictions.
+
+Those findings are evidence for preserving the current resources and showing warnings. They are not imported as presets. No existing JAR or datapack is recommended for immediate removal. Simply Swords pity, Apotheosis affix/rarity behavior, quest engines, brewing-specific mechanics, armor balancing and Raid Den IV settings remain separate without verified adapters.
+
+## Hosted verification plan
+
+The only permitted build/test runner for this project is the free standard GitHub-hosted `ubuntu-latest` runner in this public repository. The prepared workflow has read-only repository permissions and no release, publish, deployment or installation job.
+
+It will compile on Java 21 against NeoForge 21.1.249 and run:
+
+- JUnit resource-transform, hash-drift, duplicate-rule, validation, persistence, crash-recovery, backup and export tests.
+- One sequential GameTest scenario exercising actual modded-item loot and crafting, source-specific disable, weight 3→1, preserved unrelated/nested/tagged/conditional sources and an existing global loot modifier, recipe toggles, reload/rollback, permission denial/revocation, stale previews and unchanged inventories.
+- Xvfb client rendering fixtures at actual 320×240 and 640×360 GUI resolutions, including scrolling, search, weight input, read-only controls and long previews. These use fixture server views and do not claim a multiplayer connection test.
+- A separate in-game evidence run in a fresh disposable integrated world, showing real server responses for important editor scenarios. Its direct test bridge is labelled separately from remote multiplayer transport and from the headless GameTest.
+
+One artifact named `loot-recipe-manager-evidence-<run_id>-attempt-<run_attempt>` will contain original screenshots, per-scenario scope and source/run metadata, reports/logs and candidate JAR hashes. The development-classpath checks are linked to the tested source commit; they do not claim to launch the packaged JAR. Headless checks explicitly have no screenshots, and synthetic layout demos are separate from actual in-game views. See [the evidence policy](docs/evidence-policy.md). Fixture mods, items and test resources are excluded from the deliverable JAR.
+
+Pending gaps include a real network disconnect/reconnect and optional-client handshake, independent concurrent `/reload`, a full process restart with persisted live-like overrides, and compatibility against the complete exact Unyielding mod set. The hosted fixtures cannot establish those facts by themselves.
+
+No local build/test, live or TEST installation, paid runner, default-branch merge or release is part of this work.

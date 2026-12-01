@@ -1,0 +1,16 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All rights reserved"
+
+[[mods]]
+modId="loot_recipe_manager_test"
+version="1.0.0"
+displayName="Loot and Recipe Manager hosted test fixtures"
+description='''Disposable test content, excluded from the production JAR.'''
+
+[[dependencies.loot_recipe_manager_test]]
+modId="loot_recipe_manager"
+type="required"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"

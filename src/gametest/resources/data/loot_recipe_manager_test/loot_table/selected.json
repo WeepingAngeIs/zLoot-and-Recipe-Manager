@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:chest",
+  "pools": [{
+    "name": "relics",
+    "rolls": 3,
+    "entries": [
+      {"type": "minecraft:item", "name": "loot_recipe_manager_test:relic", "weight": 3},
+      {"type": "minecraft:item", "name": "minecraft:diamond", "weight": 1}
+    ]
+  }]
+}

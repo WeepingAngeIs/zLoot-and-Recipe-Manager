@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [{"item": "minecraft:diamond"}],
+  "result": {"id": "loot_recipe_manager_test:relic", "count": 1}
+}

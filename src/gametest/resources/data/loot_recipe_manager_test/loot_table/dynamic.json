@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:chest",
+  "pools": [{
+    "name": "opaque_dynamic",
+    "rolls": 1,
+    "entries": [{"type": "minecraft:dynamic", "name": "loot_recipe_manager_test:scripted_rewards"}]
+  }]
+}

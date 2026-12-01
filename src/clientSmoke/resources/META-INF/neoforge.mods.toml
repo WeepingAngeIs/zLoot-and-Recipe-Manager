@@ -1,0 +1,16 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="loot_recipe_manager_smoke"
+version="1.0.0"
+displayName="Loot and Recipe Manager hosted client fixture"
+description='''Disposable client rendering fixture. Excluded from the production JAR; it never opens a world or connects to a server.'''
+
+[[dependencies.loot_recipe_manager_smoke]]
+modId="loot_recipe_manager"
+type="required"
+versionRange="[0,)"
+ordering="AFTER"
+side="CLIENT"

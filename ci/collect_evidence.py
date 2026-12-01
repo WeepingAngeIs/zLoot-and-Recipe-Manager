@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Collect a single honest evidence bundle on the hosted runner; never run Minecraft.
+
+Only allowlisted files from disposable CI directories are copied. Original PNGs
+are copied byte-for-byte. No worlds, playerdata, configs, assets or credentials
+are included. This script is not a substitute for any test result.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import xml.etree.ElementTree as ET
+
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "ci-evidence"
+
+
+def digest(path: Path) -> str:
+    result = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            result.update(block)
+    return result.hexdigest()
+
+
+def copy_original(source: Path, destination: Path) -> dict:
+    if source.is_symlink() or not source.is_file():
+        raise ValueError(f"Evidence source is not a regular file: {source.relative_to(ROOT)}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, destination)
+    source_hash = digest(source)
+    if digest(destination) != source_hash:
+        raise ValueError("Evidence copy differed from original")
+    return {
+        "path": destination.relative_to(OUT).as_posix(),
+        "originalPath": source.relative_to(ROOT).as_posix(),
+        "bytes": source.stat().st_size,
+        "sha256": source_hash,
+        "copiedWithoutModification": True,
+    }
+
+
+def load_json(path: Path) -> dict | None:
+    if not path.is_file() or path.is_symlink():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (ValueError, OSError):
+        return None
+
+
+def gather_visual(directory: str, label: str, result_name: str, outcome: str, in_world: bool) -> dict:
+    run_dir = ROOT / directory
+    result = load_json(run_dir / result_name)
+    capture_index = load_json(run_dir / "capture-index.json")
+    scenario_details = {}
+    planned_scenarios = []
+    for document in (capture_index, result):
+        if document:
+            if isinstance(document.get("plannedScenarios"), list):
+                planned_scenarios = document["plannedScenarios"]
+            for entry in document.get("scenarios", []):
+                if isinstance(entry, dict) and isinstance(entry.get("screenshot"), str):
+                    scenario_details[Path(entry["screenshot"]).name] = entry
+    screenshots = []
+    for path in sorted((run_dir / "screenshots").glob("*.png")):
+        copied = copy_original(path, OUT / "screenshots" / label / path.name)
+        copied["scenarioId"] = path.stem
+        copied["scope"] = "actual-disposable-world-server-view" if in_world else "synthetic-client-layout-demo-no-world"
+        copied["renderedBy"] = "Minecraft 1.21.1 client on hosted Xvfb"
+        copied["scenarioDetails"] = scenario_details.get(path.name)
+        copied["scenarioMetadataAvailable"] = path.name in scenario_details
+        if in_world and (copied["scenarioDetails"] or {}).get("stage") == "WORLD":
+            copied["scope"] = "actual-disposable-world-context"
+        screenshots.append(copied)
+    observed_ids = {screenshot["scenarioId"] for screenshot in screenshots}
+    missing = [name for name in planned_scenarios if isinstance(name, str) and name not in observed_ids]
+    verified_visual_stage = bool(
+        outcome == "success"
+        and result and result.get("passed") is True
+        and (not in_world or result.get("worldOpened") is True)
+        and screenshots and planned_scenarios and not missing
+        and all(screenshot["scenarioMetadataAvailable"] for screenshot in screenshots)
+    )
+    reports = []
+    for name in (result_name, "capture-index.json"):
+        path = run_dir / name
+        if path.is_file():
+            reports.append(copy_original(path, OUT / "results" / label / name))
+    for path in sorted((run_dir / "logs").glob("*.log")):
+        reports.append(copy_original(path, OUT / "logs" / label / path.name))
+    return {
+        "scope": label,
+        "stepOutcome": outcome,
+        "reportedPass": result.get("passed") if result else None,
+        "worldExpected": in_world,
+        "worldOpenedReported": result.get("worldOpened") if result else None,
+        "testedCode": "development classpath from testedCommit; packaged JAR not launched by this check",
+        "screenshots": screenshots,
+        "plannedScenarios": planned_scenarios,
+        "scenariosWithoutCapture": missing,
+        "visualStageReportedComplete": verified_visual_stage,
+        "screenshotStatus": (
+            "original captures from a successful visual stage" if verified_visual_stage
+            else "original captures retained; stage is incomplete, failed or unverified" if screenshots
+            else "none captured; this is not screenshot evidence"
+        ),
+        "reportsAndLogs": reports,
+        "limitations": (
+            "Actual generated world and authoritative server views; direct test bridge. Not proof of remote multiplayer transport or the separate headless GameTest."
+            if in_world else
+            "Real client rendering of synthetic fixture views only. No world, server connection or gameplay outcome is proven. Not screenshots of the headless GameTest."
+        ),
+    }
+
+
+def unit_reports() -> dict:
+    files = []
+    counts = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+    parsed = 0
+    for path in sorted((ROOT / "build/test-results/test").glob("TEST-*.xml")):
+        files.append(copy_original(path, OUT / "results/unit" / path.name))
+        try:
+            xml = ET.parse(path).getroot()
+            suites = [xml] if xml.tag == "testsuite" else list(xml.findall("testsuite"))
+            for suite in suites:
+                for key in counts:
+                    counts[key] += int(suite.get(key, "0"))
+            parsed += 1
+        except (ValueError, ET.ParseError):
+            pass
+    for path in sorted((ROOT / "build/reports/tests/test").rglob("*")):
+        if path.is_file() and path.suffix in {".html", ".css", ".js"}:
+            relative = path.relative_to(ROOT / "build/reports/tests/test")
+            files.append(copy_original(path, OUT / "results/unit/html" / relative))
+    return {
+        "scope": "headless-core-unit-tests",
+        "stepOutcome": os.environ.get("EVIDENCE_BUILD_OUTCOME", "unknown"),
+        "screenshotStatus": "No screenshot: headless-only checks",
+        "screenshots": [],
+        "parsedXmlReports": parsed,
+        "reportedCounts": counts if parsed else None,
+        "reportsAndLogs": files,
+    }
+
+
+def game_test_reports() -> dict:
+    files = []
+    for path in sorted((ROOT / "run-gametest/logs").glob("*.log")):
+        files.append(copy_original(path, OUT / "logs/headless-gametest" / path.name))
+    path = ROOT / "run-gametest/gametest-results.xml"
+    if path.is_file():
+        files.append(copy_original(path, OUT / "results/headless-gametest" / path.name))
+    return {
+        "scope": "headless-actual-loot-crafting-and-permission-scenario",
+        "stepOutcome": os.environ.get("EVIDENCE_GAME_TEST_OUTCOME", "unknown"),
+        "screenshotStatus": "No screenshot: GameTest server has no rendered client",
+        "screenshots": [],
+        "reportsAndLogs": files,
+        "limitations": "FakePlayer requests are not a real network disconnect/reconnect. Separate visual captures do not depict this execution.",
+    }
+
+
+def main() -> None:
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        raise SystemExit("Evidence collection is configured for the authorized hosted workflow only.")
+    if OUT.exists():
+        raise SystemExit("Evidence output already exists; refusing to overwrite prior captures.")
+    OUT.mkdir()
+    commit = os.environ["GITHUB_SHA"]
+    repository = os.environ["GITHUB_REPOSITORY"]
+    run_id = os.environ["GITHUB_RUN_ID"]
+    attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "1")
+    run_url = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repository}/actions/runs/{run_id}"
+    name = f"loot-recipe-manager-evidence-{run_id}-attempt-{attempt}"
+    outcomes = {
+        "compileAndUnit": os.environ.get("EVIDENCE_BUILD_OUTCOME", "unknown"),
+        "headlessGameTest": os.environ.get("EVIDENCE_GAME_TEST_OUTCOME", "unknown"),
+        "layoutDemo": os.environ.get("EVIDENCE_LAYOUT_OUTCOME", "unknown"),
+        "inGameViews": os.environ.get("EVIDENCE_INGAME_OUTCOME", "unknown"),
+    }
+    candidates = []
+    for path in sorted((ROOT / "build/libs").glob("*.jar")):
+        if path.name.endswith("-sources.jar"):
+            continue
+        copied = copy_original(path, OUT / "candidate-jar" / path.name)
+        copied["runtimeLinkage"] = "Built from testedCommit. The configured checks launch development outputs, not this packaged JAR."
+        copied["allConfiguredStepsSuccessful"] = all(value == "success" for value in outcomes.values())
+        candidates.append(copied)
+    stages = [
+        unit_reports(),
+        game_test_reports(),
+        gather_visual("run-client-smoke", "layout-demo", "client-smoke-result.json", outcomes["layoutDemo"], False),
+        gather_visual("run-ingame-evidence", "in-game", "ingame-evidence-result.json", outcomes["inGameViews"], True),
+    ]
+    for stage in stages:
+        stage["testedCommit"] = commit
+        stage["runUrl"] = run_url
+        stage["runAttempt"] = attempt
+        for screenshot in stage["screenshots"]:
+            screenshot["testedCommit"] = commit
+            screenshot["runUrl"] = run_url
+            screenshot["runAttempt"] = attempt
+    launch_logs = []
+    for log_name in ("compile.log", "gametest-launch.log", "layout-demo-launch.log", "ingame-launch.log"):
+        path = ROOT / "ci-run-logs" / log_name
+        if path.is_file():
+            launch_logs.append(copy_original(path, OUT / "logs/launch" / log_name))
+    manifest = {
+        "schemaVersion": 1,
+        "artifactName": name,
+        "repository": repository,
+        "testedCommit": commit,
+        "runId": run_id,
+        "runAttempt": attempt,
+        "runUrl": run_url,
+        "runner": "standard GitHub-hosted ubuntu-latest in public repository",
+        "stepOutcomes": outcomes,
+        "candidateJars": candidates,
+        "stages": stages,
+        "launchLogs": launch_logs,
+        "privacyScope": "Disposable generated CI content only; no saves, playerdata, pack exports, credentials, caches or raw environment dumps included.",
+        "reusePolicy": "Existing evidence keeps its original commit/run/scope. Never relabel a previous capture as a new run or rerun a successful job solely to duplicate evidence.",
+    }
+    (OUT / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    lines = [
+        "# Loot and Recipe Manager — evidence", "",
+        f"Artifact: `{name}`", "", f"Tested source commit: `{commit}`", "",
+        f"Actions run: {run_url} (attempt {attempt})", "",
+        "These checks run compiled development outputs from the commit above. Candidate JAR hashes identify packaging from that commit; they do not claim that the binary JAR was launched.", "",
+        "## Check scope", "",
+        "| Check | Step outcome | Screenshot scope |", "| --- | --- | --- |",
+    ]
+    for stage in stages:
+        lines.append(f"| {stage['scope']} | {stage['stepOutcome']} | {stage['screenshotStatus']} |")
+    lines.extend(["", "## Original captures", "", "| Scenario | Original PNG | Scope | SHA-256 |", "| --- | --- | --- | --- |"])
+    screenshot_count = 0
+    for stage in stages:
+        for screenshot in stage["screenshots"]:
+            screenshot_count += 1
+            lines.append(f"| {screenshot['scenarioId']} | [{Path(screenshot['path']).name}]({screenshot['path']}) | {screenshot['scope']} | `{screenshot['sha256']}` |")
+    if not screenshot_count:
+        lines.append("| None captured | — | No screenshot evidence exists in this run | — |")
+    lines.extend(["", "All PNGs are original files copied without cropping, annotations or other image edits. See manifest.json for byte counts, scenario metadata, report paths, exact source/run linkage and candidate JAR hashes.", "",
+                  "Headless unit/GameTest results have no screenshots. Client layout demos are synthetic fixture rendering. In-game captures come from a separate disposable-world run and do not prove the headless execution or remote multiplayer transport.", ""])
+    (OUT / "README.md").write_text("\n".join(lines), encoding="utf-8")
+    sha_lines = []
+    for path in sorted(OUT.rglob("*")):
+        if path.is_file():
+            sha_lines.append(f"{digest(path)}  {path.relative_to(OUT).as_posix()}")
+    (OUT / "SHA256SUMS.txt").write_text("\n".join(sha_lines) + "\n", encoding="utf-8")
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        with Path(summary_path).open("a", encoding="utf-8") as summary:
+            summary.write(f"## Evidence bundle\n\nArtifact: `{name}`\n\nSource: `{commit}`\n\nRun: {run_url}\n\nOriginal PNGs: {screenshot_count}. Headless checks have no screenshots. Separate visual runs retain their actual scope.\n")
+    print(json.dumps({"artifactName": name, "testedCommit": commit, "originalPngs": screenshot_count, "runUrl": run_url}))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,64 @@
+name: Build and verify manager
+on:
+  push:
+    branches: ['codex/loot-recipe-manager-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: loot-manager-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Compile, package and core tests
+        id: compile
+        run: |
+          mkdir -p ci-run-logs
+          gradle --no-daemon build compileGametestJava compileClientSmokeJava 2>&1 | tee ci-run-logs/compile.log
+      - name: Actual server recipe and loot behavior
+        id: gametest
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        run: gradle --no-daemon runGameTestServer 2>&1 | tee ci-run-logs/gametest-launch.log
+      - name: Separate client layout demo — synthetic views, no world
+        id: layout
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+        run: xvfb-run -a -s '-screen 0 1280x720x24' gradle --no-daemon runClientSmoke 2>&1 | tee ci-run-logs/layout-demo-launch.log
+      - name: Actual in-game editor views — disposable generated world
+        id: ingame
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+        run: xvfb-run -a -s '-screen 0 1280x720x24' gradle --no-daemon runInGameEvidence 2>&1 | tee ci-run-logs/ingame-launch.log
+      - name: Consolidate original captures, reports and provenance
+        if: always()
+        env:
+          EVIDENCE_BUILD_OUTCOME: ${{ steps.compile.outcome }}
+          EVIDENCE_GAME_TEST_OUTCOME: ${{ steps.gametest.outcome }}
+          EVIDENCE_LAYOUT_OUTCOME: ${{ steps.layout.outcome }}
+          EVIDENCE_INGAME_OUTCOME: ${{ steps.ingame.outcome }}
+        run: python3 ci/collect_evidence.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loot-recipe-manager-evidence-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ci-evidence/
+          if-no-files-found: error
+          retention-days: 30

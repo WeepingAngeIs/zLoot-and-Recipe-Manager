@@ -1,0 +1,7 @@
+{
+  "neoforge:conditions": [{"type": "neoforge:false"}],
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [{"item": "minecraft:dirt"}],
+  "result": {"id": "loot_recipe_manager_test:relic", "count": 1}
+}

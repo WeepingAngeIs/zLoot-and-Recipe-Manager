@@ -1,0 +1,190 @@
+{
+  "audit_date": "2026-11-30",
+  "status": "snapshot_audited_live_provenance_unverified",
+  "game_version": "1.21.1",
+  "loader_from_latest_snapshot": "neoforge-21.1.249",
+  "automatic_rule_import": false,
+  "sources": [
+    {
+      "name": "Cobblemon Unyielding-1.0.15.zip",
+      "kind": "uploaded_pack_snapshot",
+      "size_bytes": 315728085,
+      "sha256": "a8675046c89baef05428269218160e121f1452e7bf6c7ce07f1cb1b171dcc27e",
+      "live_verified": false
+    },
+    {
+      "archive": "Cobblemon Unyielding-1.0.15.zip",
+      "entry": "manifest.json",
+      "size_bytes": 44721,
+      "sha256": "86df698dfa4367147b4149df00c97c3e892495209bee967023863b14a1341271",
+      "live_verified": false
+    },
+    {
+      "archive": "Cobblemon Unyielding-1.0.15.zip",
+      "entry": "overrides/config/simplyswords/loot.toml",
+      "size_bytes": 1313,
+      "sha256": "77b9e3efe29976d8872da97b057451f2b7693cf3abbdebf3d80a0ed813f7d546",
+      "live_verified": false
+    },
+    {
+      "archive": "Cobblemon Unyielding-1.0.15.zip",
+      "entry": "overrides/config/cubalance-common.toml",
+      "size_bytes": 4578,
+      "sha256": "f6f1d271de3e32071fec17687809ea83e24b6f3f640bbc7134d47e9e47b11751",
+      "live_verified": false
+    },
+    {
+      "archive": "Cobblemon Unyielding-1.0.15.zip",
+      "entry": "overrides/config/ftbquests/quests/chapters/simplyswords.snbt",
+      "size_bytes": 29631,
+      "sha256": "67faf08a5c8ecb859dce810e3c1d4a798531edd33cbd70bbe760ba386a69fde2",
+      "live_verified": false
+    },
+    {
+      "archive": "Cobblemon Unyielding-1.0.15.zip",
+      "entry": "overrides/config/unyieldingquests/quests/chapters/simplyswords.snbt",
+      "size_bytes": 36061,
+      "sha256": "9cd9812c4dccc13d662f64b731505993afbbd86aa0554926079d4500864a5c0c",
+      "live_verified": false
+    },
+    {
+      "archive": "Cobblemon Unyielding-1.0.15.zip",
+      "entry": "overrides/datapacks/DungeonCrawl_Modded_Loot.zip",
+      "size_bytes": 18848,
+      "sha256": "f562e44ed223614cc554139f922af37739dcb465a314f48ea7d1aa2303792038",
+      "live_verified": false
+    },
+    {
+      "archive": "Cobblemon Unyielding-1.0.15.zip",
+      "nested_archive": "overrides/datapacks/DungeonCrawl_Modded_Loot.zip",
+      "entry": "data/dc_modded_loot/tags/item/unique_weapons.json",
+      "sha256": "aea6577e141d3999b262527ba2f45612e6f579f7489dd580f9aaf5b6461e0dfd",
+      "size_bytes": 4435,
+      "value_count": 58,
+      "replace": false,
+      "waxweaver_present": true,
+      "wickpiercer_present": false,
+      "live_verified": false
+    },
+    {
+      "archive": "Cobblemon Unyielding-1.0.15.zip",
+      "entry": "overrides/datapacks/wda_loot_balance_1_21_1.zip",
+      "size_bytes": 128861,
+      "sha256": "9d0666aa090f931ea54e70a121db75534d6e8f040289730e51c8c0727dabcde5",
+      "live_verified": false
+    },
+    {
+      "archive": "Cobblemon Unyielding-1.0.15.zip",
+      "nested_archive": "overrides/datapacks/wda_loot_balance_1_21_1.zip",
+      "entry": "data/wda_balance/tags/item/simply_unique.json",
+      "sha256": "139c9aa1b9d062a9fa0004af273823f15828b665419425b5eba994a5e37af9e2",
+      "size_bytes": 8801,
+      "value_count": 113,
+      "replace": false,
+      "waxweaver_present": true,
+      "wickpiercer_present": false,
+      "live_verified": false
+    },
+    {
+      "name": "Cobblemon Unyielding-1.0.14.zip",
+      "kind": "uploaded_pack_snapshot",
+      "size_bytes": 315700449,
+      "sha256": "e8ca8063be848a7e7658eb7bc8cd0dc08da06cf5b8e33f7fe7e3ddac23f5e0a0",
+      "live_verified": false
+    },
+    {
+      "archive": "Cobblemon Unyielding-1.0.14.zip",
+      "entry": "manifest.json",
+      "size_bytes": 44493,
+      "sha256": "26061d555414651937b41dbcdef238193e504044d3ee266ab8e24c565d7b1fbb",
+      "live_verified": false
+    },
+    {
+      "archive": "Cobblemon Unyielding-1.0.14.zip",
+      "entry": "overrides/config/simplyswords/loot.toml",
+      "size_bytes": 1313,
+      "sha256": "77b9e3efe29976d8872da97b057451f2b7693cf3abbdebf3d80a0ed813f7d546",
+      "live_verified": false
+    },
+    {
+      "archive": "Cobblemon Unyielding-1.0.14.zip",
+      "entry": "overrides/config/cubalance-common.toml",
+      "size_bytes": 4578,
+      "sha256": "f6f1d271de3e32071fec17687809ea83e24b6f3f640bbc7134d47e9e47b11751",
+      "live_verified": false
+    },
+    {
+      "archive": "Cobblemon Unyielding-1.0.14.zip",
+      "entry": "overrides/config/ftbquests/quests/chapters/simplyswords.snbt",
+      "size_bytes": 29631,
+      "sha256": "67faf08a5c8ecb859dce810e3c1d4a798531edd33cbd70bbe760ba386a69fde2",
+      "live_verified": false
+    },
+    {
+      "archive": "Cobblemon Unyielding-1.0.14.zip",
+      "entry": "overrides/config/unyieldingquests/quests/chapters/simplyswords.snbt",
+      "size_bytes": 36061,
+      "sha256": "9cd9812c4dccc13d662f64b731505993afbbd86aa0554926079d4500864a5c0c",
+      "live_verified": false
+    },
+    {
+      "archive": "Cobblemon Unyielding-1.0.14.zip",
+      "entry": "overrides/datapacks/DungeonCrawl_Modded_Loot.zip",
+      "size_bytes": 18848,
+      "sha256": "f562e44ed223614cc554139f922af37739dcb465a314f48ea7d1aa2303792038",
+      "live_verified": false
+    },
+    {
+      "archive": "Cobblemon Unyielding-1.0.14.zip",
+      "nested_archive": "overrides/datapacks/DungeonCrawl_Modded_Loot.zip",
+      "entry": "data/dc_modded_loot/tags/item/unique_weapons.json",
+      "sha256": "aea6577e141d3999b262527ba2f45612e6f579f7489dd580f9aaf5b6461e0dfd",
+      "size_bytes": 4435,
+      "value_count": 58,
+      "replace": false,
+      "waxweaver_present": true,
+      "wickpiercer_present": false,
+      "live_verified": false
+    },
+    {
+      "archive": "Cobblemon Unyielding-1.0.14.zip",
+      "entry": "overrides/datapacks/wda_loot_balance_1_21_1.zip",
+      "size_bytes": 128861,
+      "sha256": "9d0666aa090f931ea54e70a121db75534d6e8f040289730e51c8c0727dabcde5",
+      "live_verified": false
+    },
+    {
+      "archive": "Cobblemon Unyielding-1.0.14.zip",
+      "nested_archive": "overrides/datapacks/wda_loot_balance_1_21_1.zip",
+      "entry": "data/wda_balance/tags/item/simply_unique.json",
+      "sha256": "139c9aa1b9d062a9fa0004af273823f15828b665419425b5eba994a5e37af9e2",
+      "size_bytes": 8801,
+      "value_count": 113,
+      "replace": false,
+      "waxweaver_present": true,
+      "wickpiercer_present": false,
+      "live_verified": false
+    },
+    {
+      "name": "Cobblemon-Unyielding-Restricted-Recipes(1).zip",
+      "kind": "historical_library_snapshot",
+      "size_bytes": 4981,
+      "sha256": "a7d08c4080dbbaf035c02f6d432ba216dc9536fff233617fe2e3bef5a5705cff",
+      "live_verified": false
+    },
+    {
+      "name": "CU-Balance.zip",
+      "kind": "historical_library_snapshot",
+      "size_bytes": 202098,
+      "sha256": "32e6f653ac04c97d3c7d8b53b038a901d2a13a9ff4aed0c8d727392318cd74e1",
+      "live_verified": false
+    },
+    {
+      "name": "Cobblemon-Unyielding-Restricted-Recipes.zip",
+      "kind": "historical_library_snapshot",
+      "size_bytes": 4981,
+      "sha256": "a7d08c4080dbbaf035c02f6d432ba216dc9536fff233617fe2e3bef5a5705cff",
+      "live_verified": false
+    }
+  ]
+}
