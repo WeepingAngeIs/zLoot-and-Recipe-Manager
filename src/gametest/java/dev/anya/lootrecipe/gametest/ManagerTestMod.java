@@ -3,6 +3,7 @@ package dev.anya.lootrecipe.gametest;
 import net.minecraft.world.item.Item;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -17,6 +18,7 @@ public final class ManagerTestMod {
 
     public ManagerTestMod(IEventBus bus) {
         RuntimeIdentityProbe.verifyIfRequested();
+        GameTestWatchdog.startIfRequested(FMLPaths.GAMEDIR.get());
         ITEMS.register(bus);
         bus.addListener((RegisterGameTestsEvent event) -> event.register(ManagerGameTests.class));
     }

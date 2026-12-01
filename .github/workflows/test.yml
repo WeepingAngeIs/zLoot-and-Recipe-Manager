@@ -33,7 +33,7 @@ jobs:
       - name: Actual server recipe and loot behavior
         id: gametest
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
-        run: gradle --no-daemon runGameTestServer 2>&1 | tee ci-run-logs/gametest-launch.log
+        run: timeout --signal=TERM --kill-after=15s 240s gradle --no-daemon runGameTestServer 2>&1 | tee ci-run-logs/gametest-launch.log
       - name: Retrieve existing original layout evidence
         id: prior_layout
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}

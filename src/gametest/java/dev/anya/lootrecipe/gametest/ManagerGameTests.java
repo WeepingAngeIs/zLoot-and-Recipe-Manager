@@ -188,12 +188,16 @@ public final class ManagerGameTests {
                     }
                     if (outcome == null) {
                         helper.succeed();
+                        GameTestWatchdog.scenarioCompleted();
                     } else {
                         Throwable cause = outcome;
                         while (cause instanceof CompletionException && cause.getCause() != null) {
                             cause = cause.getCause();
                         }
-                        helper.fail("Loot and Recipe Manager integration: " + cause);
+                        // fail() throws; execute it through the test scheduler so
+                        // GameTestInfo records it instead of a future swallowing it.
+                        final String failureMessage = "Loot and Recipe Manager integration: " + cause;
+                        helper.runAfterDelay(1L, () -> helper.fail(failureMessage));
                     }
                 }, server);
         }

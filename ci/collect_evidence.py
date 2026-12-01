@@ -282,7 +282,7 @@ def game_test_reports(identity: dict) -> dict:
     ]
     for path in sorted((ROOT / "run-gametest/logs").glob("*.log")):
         files.append(copy_original(path, OUT / "logs/headless-gametest" / path.name))
-    for name in ("gametest-results.xml", "gametest-results.json"):
+    for name in ("gametest-results.xml", "gametest-results.json", "gametest-timeout.json", "gametest-thread-dump.txt"):
         path = ROOT / "run-gametest" / name
         if path.is_file():
             files.append(copy_original(path, OUT / "results/headless-gametest" / path.name))
