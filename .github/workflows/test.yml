@@ -34,17 +34,17 @@ jobs:
         id: gametest
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: timeout --signal=TERM --kill-after=15s 240s gradle --no-daemon runGameTestServer 2>&1 | tee ci-run-logs/gametest-launch.log
-      - name: Retrieve existing original layout evidence
+      - name: Retrieve existing original visual evidence
         id: prior_layout
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: loot-recipe-manager-evidence-46571281774-attempt-1
-          run-id: 46571281774
+          name: loot-recipe-manager-evidence-46573631776-attempt-1
+          run-id: 46573631776
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: prior-evidence/
-      - name: Check whether the prior layout tested this exact production JAR
+      - name: Check prior visual stages against this exact production JAR
         id: layout_reuse
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: python3 ci/prepare_layout_reuse.py
@@ -57,7 +57,7 @@ jobs:
         run: xvfb-run -a -s '-screen 0 1280x720x24' gradle --no-daemon runClientSmoke 2>&1 | tee ci-run-logs/layout-demo-launch.log
       - name: Actual in-game editor views — disposable generated world
         id: ingame
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' && steps.layout_reuse.outputs.ingame_reuse != 'true' }}
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           ALSOFT_DRIVERS: 'null'
@@ -70,6 +70,7 @@ jobs:
           EVIDENCE_LAYOUT_OUTCOME: ${{ steps.layout.outcome }}
           EVIDENCE_LAYOUT_REUSED: ${{ steps.layout_reuse.outputs.reuse == 'true' }}
           EVIDENCE_INGAME_OUTCOME: ${{ steps.ingame.outcome }}
+          EVIDENCE_INGAME_REUSED: ${{ steps.layout_reuse.outputs.ingame_reuse == 'true' }}
         run: python3 ci/collect_evidence.py
       - uses: actions/upload-artifact@v4
         if: always()

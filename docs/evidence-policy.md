@@ -41,6 +41,8 @@ Every capture retains its original pixels and is associated with its own scenari
 
 Reuse existing screenshots and results from completed runs when they address the requested scenario. Keep their original source/run labels. Do not rerun a completed job solely to duplicate evidence or relabel older evidence as belonging to a newer commit. A new code change or uncovered scenario can require a new scoped run.
 
+The hosted reuse validator accepts only a pinned, visually reviewed original stage with complete scenario results, original PNG hashes, matching runtime identity and an exact production-JAR SHA-256/byte-count match. Reused files are copied unchanged into a directory named for their original run; the current manifest records that source commit, run, attempt and fixture. The current workflow's skipped execution is distinguished from the successful original execution. An independently successful visual stage can be reused even if another stage in that original run failed; it never supplies a missing headless result. Failed validation falls back to a fresh scoped check.
+
 Never include real server/player saves, `playerdata`, credentials, environment dumps, downloaded asset directories, private pack exports or unauthorized third-party assets. Only the generated CI test content and explicitly allowlisted reports, logs, PNGs and production JAR are packaged. No screenshots are fabricated, regenerated, cropped or annotated in place.
 
 The evidence collector refuses to run outside GitHub Actions and refuses to overwrite an existing output directory. It copies original PNGs byte-for-byte and records their SHA-256.

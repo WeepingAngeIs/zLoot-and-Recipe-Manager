@@ -30,6 +30,7 @@ import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.players.ServerOpListEntry;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -61,7 +62,13 @@ public final class ManagerGameTests {
 
     @GameTest(templateNamespace = ManagerTestMod.ID, template = "empty", timeoutTicks = 2400)
     public static void actualLootRecipesPermissionsAndRollback(GameTestHelper helper) {
-        new Scenario(helper).run();
+        GameTestPacing.beginScenario();
+        try {
+            new Scenario(helper).run();
+        } catch (RuntimeException | Error failure) {
+            GameTestPacing.endScenario();
+            throw failure;
+        }
     }
 
     private static final class Scenario {
@@ -96,7 +103,10 @@ public final class ManagerGameTests {
                     new GameProfile(UUID.fromString("8fa003b9-5cc1-41ba-b1bf-265bf4941cc9"), "LRMDenied"));
             this.admin = new FakePlayer(helper.getLevel(),
                     new GameProfile(UUID.fromString("6393a8bc-b085-46ca-baaa-719cdfe85fc9"), "LRMAdmin"));
-            server.getPlayerList().op(admin.getGameProfile());
+            // GameTestServer's default operator level is 0, so op(profile) is
+            // insufficient. Assign only this disposable actor the actual level
+            // required by production; do not override its permission method.
+            server.getPlayerList().getOps().add(new ServerOpListEntry(admin.getGameProfile(), 2, false));
             this.initial = List.copyOf(service.rules());
             this.deniedInventory = denied.getInventory().save(new ListTag());
             this.adminInventory = admin.getInventory().save(new ListTag());
@@ -188,6 +198,7 @@ public final class ManagerGameTests {
                     }
                     if (outcome == null) {
                         helper.succeed();
+                        GameTestPacing.endScenario();
                         GameTestWatchdog.scenarioCompleted();
                     } else {
                         Throwable cause = outcome;
@@ -197,13 +208,22 @@ public final class ManagerGameTests {
                         // fail() throws; execute it through the test scheduler so
                         // GameTestInfo records it instead of a future swallowing it.
                         final String failureMessage = "Loot and Recipe Manager integration: " + cause;
-                        helper.runAfterDelay(1L, () -> helper.fail(failureMessage));
+                        helper.runAfterDelay(1L, () -> {
+                            try {
+                                helper.fail(failureMessage);
+                            } finally {
+                                GameTestPacing.endScenario();
+                            }
+                        });
                     }
                 }, server);
         }
 
         private void baselineAndDiscovery() {
             check(GameTestPacing.enabled(), "asynchronous scenario uses the fixture's explicit 20 TPS wall-clock pacing");
+            check(admin.hasPermissions(2) && !admin.hasPermissions(3),
+                    "disposable administrator resolves exactly operator level 2 through the real server permission API");
+            check(!denied.hasPermissions(1), "ordinary test actor retains operator level 0");
             check(initial.isEmpty(), "test run starts with an empty manager override set");
             check(RuntimeHooks.originals("loot_table").containsKey(SELECTED),
                     "real datapack loading was captured by the scanDirectory mixin");
@@ -476,6 +496,7 @@ public final class ManagerGameTests {
             result.addProperty("runtimeKind", System.getProperty("loot_recipe_manager.runtimeKind", "unspecified"));
             JsonObject timing = new JsonObject();
             timing.addProperty("pacingEnabled", GameTestPacing.enabled());
+            timing.addProperty("pacingScope", "Scenario only; world preparation and post-scenario shutdown retain vanilla unthrottled task draining");
             timing.addProperty("method", "Fixture-only waitUntilNextTick RETURN mixin; preserve vanilla task drain and cap tick completions at 20 TPS using System.nanoTime and parkNanos");
             timing.addProperty("tickPeriodNanos", GameTestPacing.TICK_PERIOD_NANOS);
             timing.addProperty("nominalTimeoutTicks", 2400);

@@ -17,7 +17,8 @@ import xml.etree.ElementTree as ET
 
 from prepare_layout_reuse import (
     PRIOR_ARTIFACT, PRIOR_RUN, PRIOR_VISUAL_REVIEW_ACCEPTED,
-    PRIOR_VISUAL_REVIEW_REASON, load_valid_layout,
+    PRIOR_VISUAL_REVIEW_REASON, PRIOR_INGAME_REVIEW_ACCEPTED,
+    PRIOR_INGAME_REVIEW_REASON, load_valid_layout, load_valid_ingame,
 )
 
 
@@ -197,11 +198,11 @@ def gather_visual(directory: str, label: str, result_name: str, outcome: str, in
     }
 
 
-def import_layout_reuse(validated: dict, current_step_outcome: str) -> dict:
-    """Copy only the validated prior layout files, preserving their original run."""
+def import_visual_reuse(validated: dict, current_step_outcome: str) -> dict:
+    """Copy only validated prior visual files, preserving their original run."""
     source = copy.deepcopy(validated["source"])
     source["matchedCurrentProductionJar"] = copy.deepcopy(validated["currentProductionJar"])
-    prefix = Path("reused-layout") / f"{source['runId']}-attempt-{source['runAttempt']}"
+    prefix = Path("reused-visual") / f"{source['runId']}-attempt-{source['runAttempt']}"
     copied_records = {}
 
     def import_record(record: dict) -> dict:
@@ -209,7 +210,7 @@ def import_layout_reuse(validated: dict, current_step_outcome: str) -> dict:
         if relative not in copied_records:
             approved = validated["records"].get(relative)
             if approved is None or approved != record:
-                raise ValueError("Unvalidated layout evidence import was rejected")
+                raise ValueError("Unvalidated visual evidence import was rejected")
             copied = copy_original(ROOT / "prior-evidence" / relative, OUT / prefix / relative)
             if copied["sha256"] != record["sha256"] or copied["bytes"] != record["bytes"]:
                 raise ValueError("Prior evidence changed after reuse validation")
@@ -229,13 +230,13 @@ def import_layout_reuse(validated: dict, current_step_outcome: str) -> dict:
     stage["runtimeIdentity"]["report"] = import_record(stage["runtimeIdentity"]["report"])
     stage["runtimeIdentity"]["reusedFrom"] = copy.deepcopy(source)
     stage["runtimeIdentity"]["validatedAgainstCurrentProductionJar"] = copy.deepcopy(validated["currentProductionJar"])
-    launch_path = "logs/launch/layout-demo-launch.log"
+    launch_path = validated["launchLogPath"]
     if launch_path in validated["records"]:
         stage["reportsAndLogs"].append(import_record(validated["records"][launch_path]))
     stage["reusedFrom"] = source
-    stage["currentRunLayoutStepOutcome"] = current_step_outcome
+    stage["currentRunStepOutcome"] = current_step_outcome
     stage["effectiveOutcome"] = "reused"
-    stage["screenshotStatus"] = "original captures reused from their successful prior layout run; identical production JAR verified"
+    stage["screenshotStatus"] = "original captures reused from their successful prior visual stage; identical production JAR verified"
     stage["testedCode"] = "Original production JAR and original fixture archives; production bytes match the current candidate exactly"
     stage["limitations"] += " Reused evidence retains its original fixture, commit and run; it does not claim the current fixture was executed."
     return stage
@@ -336,28 +337,34 @@ def main() -> None:
         copied["runtimeLinkage"] = "Runtime identity reports compare the loaded archive and class origins with this exact SHA-256 and byte count."
         copied["allConfiguredStepsSuccessful"] = all(value == "success" for value in outcomes.values())
         candidates.append(copied)
-    reused_layout = None
-    reuse_error = None
-    if os.environ.get("EVIDENCE_LAYOUT_REUSED") == "true":
+    reused_stages = {}
+    reuse_errors = []
+    for key, flag, loader in (("layoutDemo", "EVIDENCE_LAYOUT_REUSED", load_valid_layout),
+                              ("inGameViews", "EVIDENCE_INGAME_REUSED", load_valid_ingame)):
+        if os.environ.get(flag) != "true":
+            continue
         try:
-            if outcomes["layoutDemo"] != "skipped":
-                raise ValueError("The current layout step was not skipped")
-            validated = load_valid_layout(ROOT)
+            if outcomes[key] != "skipped":
+                raise ValueError("The current visual step was not skipped")
+            validated = loader(ROOT)
             current = validated["currentProductionJar"]
             if (len(candidates) != 1 or candidates[0]["sha256"] != current["sha256"]
                     or candidates[0]["bytes"] != current["bytes"]):
-                raise ValueError("Reused layout does not match the copied candidate JAR")
-            reused_layout = import_layout_reuse(validated, outcomes["layoutDemo"])
+                raise ValueError("Reused visual stage does not match the copied candidate JAR")
+            reused_stages[key] = import_visual_reuse(validated, outcomes[key])
         except (ValueError, OSError, KeyError, TypeError, AttributeError):
-            reuse_error = "Layout reuse was requested but its original evidence or same-JAR proof no longer validates"
+            reuse_errors.append(f"{key}: reuse was requested but original evidence or same-JAR proof no longer validates")
+    reused_layout = reused_stages.get("layoutDemo")
+    reused_ingame = reused_stages.get("inGameViews")
     effective_outcomes = dict(outcomes)
-    if reused_layout is not None:
-        effective_outcomes["layoutDemo"] = "reused"
+    for key in reused_stages:
+        effective_outcomes[key] = "reused"
     identities = {
         "headlessGameTest": runtime_identity("run-gametest", "headless-gametest", "server-gametest", candidates),
         "layoutDemo": (reused_layout["runtimeIdentity"] if reused_layout is not None else
                        runtime_identity("run-client-smoke", "layout-demo", "client-layout", candidates)),
-        "inGameViews": runtime_identity("run-ingame-evidence", "in-game", "client-ingame", candidates),
+        "inGameViews": (reused_ingame["runtimeIdentity"] if reused_ingame is not None else
+                        runtime_identity("run-ingame-evidence", "in-game", "client-ingame", candidates)),
     }
     stages = [
         unit_reports(),
@@ -365,13 +372,13 @@ def main() -> None:
         (reused_layout if reused_layout is not None else
          gather_visual("run-client-smoke", "layout-demo", "client-smoke-result.json", outcomes["layoutDemo"], False,
                        identities["layoutDemo"])),
-        gather_visual("run-ingame-evidence", "in-game", "ingame-evidence-result.json", outcomes["inGameViews"], True,
-                      identities["inGameViews"]),
+        (reused_ingame if reused_ingame is not None else
+         gather_visual("run-ingame-evidence", "in-game", "ingame-evidence-result.json", outcomes["inGameViews"], True,
+                       identities["inGameViews"])),
     ]
     identity_errors = [f"{name}: {error}" for name, proof in identities.items()
                        if effective_outcomes[name] in {"success", "reused"} for error in proof["errors"]]
-    if reuse_error:
-        identity_errors.append(reuse_error)
+    identity_errors.extend(reuse_errors)
     if outcomes["headlessGameTest"] == "success" and not stages[1]["scenarioReportedComplete"]:
         identity_errors.append("Headless GameTest: successful step lacks its complete passing scenario report")
     for stage in stages[2:]:
@@ -419,6 +426,7 @@ def main() -> None:
         "stepOutcomes": outcomes,
         "effectiveCheckOutcomes": effective_outcomes,
         "layoutReuse": reused_layout["reusedFrom"] if reused_layout is not None else None,
+        "inGameReuse": reused_ingame["reusedFrom"] if reused_ingame is not None else None,
         "layoutReuseDecision": {
             "requestedByWorkflow": os.environ.get("EVIDENCE_LAYOUT_REUSED") == "true",
             "accepted": reused_layout is not None,
@@ -426,6 +434,14 @@ def main() -> None:
             "consideredRunId": PRIOR_RUN,
             "priorManualVisualReviewAccepted": PRIOR_VISUAL_REVIEW_ACCEPTED,
             "priorVisualReviewBlockReason": None if PRIOR_VISUAL_REVIEW_ACCEPTED else PRIOR_VISUAL_REVIEW_REASON,
+        },
+        "inGameReuseDecision": {
+            "requestedByWorkflow": os.environ.get("EVIDENCE_INGAME_REUSED") == "true",
+            "accepted": reused_ingame is not None,
+            "consideredArtifact": PRIOR_ARTIFACT,
+            "consideredRunId": PRIOR_RUN,
+            "priorManualVisualReviewAccepted": PRIOR_INGAME_REVIEW_ACCEPTED,
+            "priorVisualReviewBlockReason": None if PRIOR_INGAME_REVIEW_ACCEPTED else PRIOR_INGAME_REVIEW_REASON,
         },
         "evidenceValidationErrors": identity_errors,
         "candidateJars": candidates,
@@ -441,11 +457,11 @@ def main() -> None:
         f"Actions run: {run_url} (attempt {attempt})", "",
         "Minecraft checks are configured to launch the production JAR plus separate fixture JARs. Each runtime proof must match the delivered production archive's SHA-256 and byte count and verify class origins. Identity alone does not establish a passing scenario; inspect each step and its reports below.", "",
         "## Check scope", "",
-        "Raw step outcomes describe this run. A reused layout check retains its original execution outcome, source commit, fixture and run below; its production JAR must match the current candidate byte-for-byte.", "",
+        "Raw step outcomes describe this run. Each reused visual check retains its original execution outcome, source commit, fixture and run below; its production JAR must match the current candidate byte-for-byte.", "",
         "| Check | Current step | Effective check | Evidence run | Screenshot scope |", "| --- | --- | --- | --- | --- |",
     ]
     for stage in stages:
-        current_outcome = stage.get("currentRunLayoutStepOutcome", stage["stepOutcome"])
+        current_outcome = stage.get("currentRunStepOutcome", stage["stepOutcome"])
         lines.append(f"| {stage['scope']} | {current_outcome} | {stage['effectiveOutcome']} | {stage['runUrl']} | {stage['screenshotStatus']} |")
     lines.extend(["", "## Original captures", "", "| Scenario | Original PNG | Scope | Tested commit / run | SHA-256 |", "| --- | --- | --- | --- | --- |"])
     screenshot_count = 0
@@ -467,9 +483,9 @@ def main() -> None:
     if summary_path:
         with Path(summary_path).open("a", encoding="utf-8") as summary:
             summary.write(f"## Evidence bundle\n\nArtifact: `{name}`\n\nSource: `{commit}`\n\nRun: {run_url}\n\nOriginal PNGs: {screenshot_count}. Headless checks have no screenshots. Separate visual runs retain their actual scope.\n")
-            if reused_layout is not None:
-                original = reused_layout["reusedFrom"]
-                summary.write(f"\nSeven layout PNGs were reused from {original['runUrl']} (attempt {original['runAttempt']}, commit `{original['testedCommit']}`), after exact production-JAR hash and byte-count validation. The current layout execution was skipped.\n")
+            for reused_stage in reused_stages.values():
+                original = reused_stage["reusedFrom"]
+                summary.write(f"\n{len(reused_stage['screenshots'])} original {reused_stage['scope']} PNGs were reused from {original['runUrl']} (attempt {original['runAttempt']}, commit `{original['testedCommit']}`), after exact production-JAR hash and byte-count validation. That current visual execution was skipped.\n")
     print(json.dumps({"artifactName": name, "testedCommit": commit, "originalPngs": screenshot_count, "runUrl": run_url}))
     if identity_errors:
         raise SystemExit("Evidence validation failed: " + "; ".join(identity_errors))
