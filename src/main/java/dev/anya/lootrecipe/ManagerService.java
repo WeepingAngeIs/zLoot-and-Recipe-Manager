@@ -382,11 +382,13 @@ public final class ManagerService {
     }
     private LootTable decode(JsonElement json) {
         if(json==null)throw new IllegalArgumentException("Missing loot table");
-        return LootTable.DIRECT_CODEC.parse(RegistryOps.create(JsonOps.INSTANCE,server.reloadableRegistries().lookup()),json).getOrThrow();
+        // This provider includes the active reloadable registries as well as
+        // static registries; reloadableRegistries().lookup() only supplies getters.
+        return LootTable.DIRECT_CODEC.parse(RegistryOps.create(JsonOps.INSTANCE,server.getServerResources().managers().getRegistryLookup()),json).getOrThrow();
     }
     private void verifyLoot(String id,JsonObject expected) {
         if(!loadedLoot(id))throw new IllegalStateException("Expected table is not loaded: "+id);
-        var ops=RegistryOps.create(JsonOps.INSTANCE,server.reloadableRegistries().lookup());
+        var ops=RegistryOps.create(JsonOps.INSTANCE,server.getServerResources().managers().getRegistryLookup());
         JsonElement encodedExpected=LootTable.DIRECT_CODEC.encodeStart(ops,decode(expected)).getOrThrow();
         LootTable actual=server.reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE,ResourceLocation.parse(id)));
         JsonElement encodedActual=LootTable.DIRECT_CODEC.encodeStart(ops,actual).getOrThrow();

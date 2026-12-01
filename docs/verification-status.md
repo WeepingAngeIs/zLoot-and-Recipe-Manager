@@ -1,12 +1,12 @@
 # Verification status — 2026-11-30
 
-Status: **implementation and hosted fixtures prepared; uncompiled and untested**.
+Status: **authorized hosted verification in progress; first compilation failure under repair**.
 
 The authorized target is `WeepingAngeIs/zLoot-and-Recipe-Manager`, on isolated branch `codex/loot-recipe-manager-20261130`. Its base commit is `5816347e9524b6d4a358ccd3b1819b4a90a39b82`.
 
 The user explicitly authorized the prepared public source push to the named isolated branch and execution of its free standard GitHub-hosted workflow on 2026-11-30. Earlier blocked transfer attempts produced no build or test evidence. Merging, default-branch changes, releases, paid runners, visibility changes and live/TEST installation remain excluded.
 
-Before this first authorized push, a read confirmed both `main` and the isolated remote branch still point at the base, and the repository has zero Actions runs. No test JAR exists at this checkpoint.
+The prepared tree was pushed to the isolated branch at `057a0d5e49668946f67e0d65d3608193f65a8ce4`. [The first hosted run](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46569335320) failed compilation because the loot-codec registry provider did not match the 1.21.1 API. It did not run Minecraft or capture screenshots. The next source revision repairs that API use and adds packaged-JAR runtime identity checks to every Minecraft stage. No passing test JAR is claimed at this checkpoint.
 
 ## Work completed without executing project code
 
@@ -15,7 +15,7 @@ Before this first authorized push, a read confirmed both `main` and the isolated
 - Implemented persistence journaling, atomic writes, backup/restore, export and audit logging.
 - Added checks against actual loaded recipes/loot following reload, including restoration source-drift checks.
 - Prepared unit, actual-server GameTest and client-rendering fixtures.
-- Added the requested consolidated screenshot evidence pipeline, including original PNG hashes, per-scenario commit/run/scope linkage, explicit no-screenshot labels for headless checks, and a separate disposable-world capture driver for real server views. This source remains unexecuted.
+- Added the requested consolidated screenshot evidence pipeline, including original PNG hashes, per-scenario commit/run/scope linkage, explicit no-screenshot labels for headless checks, and a separate disposable-world capture driver for real server views. The first run did not reach runtime execution.
 - Performed independent source reviews of integration, UI and transaction boundaries; incorporated identified fixes.
 - Inspected supplied Unyielding archives and recorded source hashes and unresolved live provenance.
 

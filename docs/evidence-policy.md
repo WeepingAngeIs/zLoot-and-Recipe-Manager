@@ -22,7 +22,7 @@ Its contents are allowlisted:
 - `README.md`: human-readable scenario/capture index.
 - `SHA256SUMS.txt`: checksums for the complete bundle.
 
-The test launches use development classpaths from the recorded source commit. A candidate JAR hash links the packaging output to that commit; it does not imply that the binary JAR itself was launched. Only report exact-JAR execution when an actual binary-launch check is added and passes.
+The three Minecraft launches use the production JAR and separate fixture JARs. Archive-only classpath guards reject source/output directories. A test-only probe checks mod discovery, code-source paths and original class-resource bytes against those archives and records `runtime-identity.json` for each launch. The collector compares the production SHA-256, byte count, versions, run and commit with the delivered JAR. Missing or mismatched identity cannot be reported as exact-JAR execution. The identity report establishes archive loading only; test outcomes and visual completion are separate gates. Core JUnit tests execute compiled test classes and are not described as Minecraft binary-launch evidence.
 
 ## Separate scopes
 
@@ -31,9 +31,9 @@ The test launches use development classpaths from the recorded source commit. A 
 | JUnit core/resource/persistence checks | Reports and test output | Headless-only; no screenshot |
 | Actual loot/crafting GameTest server | Logs and available results | Headless GameTest; no rendered client or screenshot |
 | Client layout demo | Real client renders of synthetic view data | Separate layout fixture; no world/server; not proof of headless behavior |
-| In-game editor evidence | Actual client in a fresh generated world, displaying real server views | Separate integrated-world run; direct test bridge; not proof of remote multiplayer transport or the separate GameTest execution |
+| In-game editor evidence | Actual client in a fresh generated world, displaying real server views | Separate integrated-world run; original scenes use a direct test bridge and labelled reconnect scenes use actual local client payloads; not proof of remote multiplayer, a fresh client process or the separate GameTest execution |
 
-Important in-game scenarios include item search, source discovery, same-pool siblings, before/after preview, conditional/read-only sources, the applied server state and rollback. Use fixture-only registered content plus vanilla resources. Record any scenario that fails or is not reached rather than substituting a generated image or a screenshot from a different test.
+Important in-game scenarios include item search, source discovery, same-pool siblings, before/after preview, conditional/read-only sources, the applied server state, disconnect/rejoin and rollback. The reconnect scene reopens only its own newly generated CI world, requires a new integrated server/connection/player for the same owner, and checks both server and client recipe state. Use fixture-only registered content plus vanilla resources. Record any scenario that fails or is not reached rather than substituting a generated image or a screenshot from a different test.
 
 Every capture retains its original pixels and is associated with its own scenario, source commit, run URL and attempt. A screenshot shows the displayed state; behavioral assertions and logs establish the checked behavior. Capture files that exist after a failed run are retained and labelled as partial evidence, never marked as passed just because the PNG exists.
 

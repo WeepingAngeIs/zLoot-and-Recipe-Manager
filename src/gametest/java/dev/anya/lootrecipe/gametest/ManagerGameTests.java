@@ -1,5 +1,7 @@
 package dev.anya.lootrecipe.gametest;
 
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.authlib.GameProfile;
@@ -8,6 +10,12 @@ import dev.anya.lootrecipe.ManagerService;
 import dev.anya.lootrecipe.RuntimeHooks;
 import dev.anya.lootrecipe.core.Rule;
 import dev.anya.lootrecipe.core.RuleEngine;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -32,6 +40,7 @@ import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -64,6 +73,10 @@ public final class ManagerGameTests {
         private final List<Rule> initial;
         private final ListTag deniedInventory;
         private final ListTag adminInventory;
+        private final List<String> passedChecks = new ArrayList<>();
+        private final List<String> completedStages = new ArrayList<>();
+        private final Path resultFile = FMLPaths.GAMEDIR.get().toAbsolutePath().normalize()
+                .resolve("gametest-results.json");
         private String firstBackup;
         private String weightBackup;
         private String staleToken;
@@ -86,10 +99,19 @@ public final class ManagerGameTests {
         }
 
         void run() {
+            try {
+                Files.deleteIfExists(resultFile);
+            } catch (IOException failure) {
+                helper.fail("Cannot clear prior GameTest scenario evidence: " + failure);
+                return;
+            }
             CompletableFuture.completedFuture(null)
                 .thenRunAsync(this::baselineAndDiscovery, server)
+                .thenRunAsync(() -> completedStages.add("baseline_and_discovery"), server)
                 .thenComposeAsync(v -> invalidBatchIsAtomic(), server)
+                .thenRunAsync(() -> completedStages.add("invalid_batch_atomicity"), server)
                 .thenRunAsync(this::prepareStalePreview, server)
+                .thenRunAsync(() -> completedStages.add("preview_and_permissions"), server)
                 .thenComposeAsync(v -> service.apply(actor, with(
                         rule("loot_table", SELECTED, FIRST_ENTRY, "disable", 0),
                         rule("recipe", NORMAL_RECIPE, "", "disable", 0))), server)
@@ -98,6 +120,7 @@ public final class ManagerGameTests {
                     check(backup != null && !backup.isBlank(), "successful apply supplies a rollback backup");
                     afterDisable();
                     staleAndUnauthorizedApplyAreRejected();
+                    completedStages.add("specific_source_and_recipe_disable");
                 }, server)
                 .thenComposeAsync(v -> server.reloadResources(server.getPackRepository().getSelectedIds()), server)
                 .thenRunAsync(() -> {
@@ -105,9 +128,11 @@ public final class ManagerGameTests {
                     check(service.rules().size() == initial.size() + 2,
                             "normal reload preserves the complete saved rule set");
                     freshActorSeesCurrentRules();
+                    completedStages.add("normal_reload_and_fresh_actor_state");
                 }, server)
                 .thenComposeAsync(v -> service.restore(actor, firstBackup), server)
                 .thenRunAsync(this::afterRestore, server)
+                .thenRunAsync(() -> completedStages.add("first_rollback"), server)
                 .thenComposeAsync(v -> service.apply(actor, with(
                         rule("loot_table", SELECTED, FIRST_ENTRY, "weight", 1))), server)
                 .thenAcceptAsync(backup -> {
@@ -119,7 +144,7 @@ public final class ManagerGameTests {
                     check(changedRelics + changedDiamonds == 384,
                             "relative weight adjustment preserves all three rolls and both eligible entries");
                     JsonObject encoded = LootTable.DIRECT_CODEC.encodeStart(
-                            RegistryOps.create(JsonOps.INSTANCE, server.reloadableRegistries().lookup()),
+                            RegistryOps.create(JsonOps.INSTANCE, server.getServerResources().managers().getRegistryLookup()),
                             table(SELECTED)).getOrThrow().getAsJsonObject();
                     JsonObject actualEntry = encoded.getAsJsonArray("pools").get(0).getAsJsonObject()
                             .getAsJsonArray("entries").get(0).getAsJsonObject();
@@ -131,6 +156,7 @@ public final class ManagerGameTests {
                     modifierPreserved();
                     recipePresent(NORMAL_RECIPE, true);
                     recipePresent(CONDITIONAL_RECIPE, false);
+                    completedStages.add("relative_weight_change");
                 }, server)
                 .thenComposeAsync(v -> service.restore(actor, weightBackup), server)
                 .thenRunAsync(() -> {
@@ -139,14 +165,27 @@ public final class ManagerGameTests {
                     server.getPlayerList().deop(admin.getGameProfile());
                     JsonObject deniedAgain = service.request(admin, request("search", "query", "relic"));
                     error(deniedAgain, "revoked administrator cannot retain editor permissions");
+                    completedStages.add("second_rollback_inventory_and_permission_revocation");
                 }, server)
                 .whenCompleteAsync((v, failure) -> {
                     // These profiles are disposable test actors, never connected users.
-                    server.getPlayerList().deop(admin.getGameProfile());
-                    if (failure == null) {
+                    Throwable outcome = failure;
+                    try {
+                        server.getPlayerList().deop(admin.getGameProfile());
+                    } catch (RuntimeException cleanupFailure) {
+                        if (outcome == null) outcome = cleanupFailure;
+                        else outcome.addSuppressed(cleanupFailure);
+                    }
+                    try {
+                        writeResult(outcome);
+                    } catch (IOException reportFailure) {
+                        if (outcome == null) outcome = reportFailure;
+                        else outcome.addSuppressed(reportFailure);
+                    }
+                    if (outcome == null) {
                         helper.succeed();
                     } else {
-                        Throwable cause = failure;
+                        Throwable cause = outcome;
                         while (cause instanceof CompletionException && cause.getCause() != null) {
                             cause = cause.getCause();
                         }
@@ -183,6 +222,13 @@ public final class ManagerGameTests {
             JsonObject search = service.request(admin, request("search", "query", "relic"));
             success(search, "operator searches by item name");
             contains(search, id("relic"), "item-name query locates the modded item");
+            // A space cannot occur in a registry ID, so this exercises the
+            // server's resolved display-name search instead of its ID fallback.
+            JsonObject displayNameSearch = service.request(admin,
+                    request("search", "query", "Stone Bricks"));
+            success(displayNameSearch, "operator searches a display name containing a space");
+            contains(displayNameSearch, "minecraft:stone_bricks",
+                    "display-name query locates Stone Bricks without matching a registry ID");
             JsonObject registrySearch = service.request(admin, request("search", "query", id("relic")));
             success(registrySearch, "operator searches by exact registry ID");
             contains(registrySearch, id("relic"), "registry query locates the exact modded item");
@@ -364,11 +410,11 @@ public final class ManagerGameTests {
         }
 
         private void success(JsonObject result, String message) {
-            check(!isError(result), message + ": " + result);
+            check(!isError(result), message, result);
         }
 
         private void error(JsonObject result, String message) {
-            check(isError(result), message + ": " + result);
+            check(isError(result), message, result);
         }
 
         private boolean isError(JsonObject result) {
@@ -377,16 +423,63 @@ public final class ManagerGameTests {
         }
 
         private void contains(JsonObject result, String text, String message) {
-            check(result.toString().contains(text), message + ": " + result);
+            check(result.toString().contains(text), message, result);
         }
 
         private void containsAny(JsonObject result, List<String> words, String message) {
             String encoded = result.toString().toLowerCase(java.util.Locale.ROOT);
-            check(words.stream().anyMatch(encoded::contains), message + ": " + result);
+            check(words.stream().anyMatch(encoded::contains), message, result);
         }
 
         private void check(boolean condition, String message) {
             helper.assertTrue(condition, message);
+            passedChecks.add(message);
+        }
+
+        private void check(boolean condition, String message, JsonObject detail) {
+            helper.assertTrue(condition, condition ? message : message + ": " + detail);
+            passedChecks.add(message);
+        }
+
+        private void writeResult(Throwable failure) throws IOException {
+            JsonObject result = new JsonObject();
+            result.addProperty("schemaVersion", 1);
+            result.addProperty("status", failure == null ? "passed" : "failed");
+            result.addProperty("scenario", "actualLootRecipesPermissionsAndRollback");
+            result.addProperty("executedScenarios", 1);
+            result.addProperty("passedScenarios", failure == null ? 1 : 0);
+            result.addProperty("failedScenarios", failure == null ? 0 : 1);
+            result.addProperty("assertionsPassed", passedChecks.size());
+            result.addProperty("runtimeKind", System.getProperty("loot_recipe_manager.runtimeKind", "unspecified"));
+            JsonArray stages = new JsonArray();
+            completedStages.forEach(stages::add);
+            result.add("completedStages", stages);
+            JsonArray checks = new JsonArray();
+            passedChecks.forEach(checks::add);
+            result.add("passedChecks", checks);
+            JsonObject sampling = new JsonObject();
+            sampling.addProperty("method", "Actual getRandomItems(params, seed), including existing global loot modifiers");
+            sampling.addProperty("firstSeed", 1);
+            sampling.addProperty("lastSeed", 128);
+            sampling.addProperty("rollsPerSelectedTable", 3);
+            sampling.addProperty("purpose", "Deterministic behavior comparison; not an estimate of exact probability");
+            result.add("lootSampling", sampling);
+            JsonArray limitations = new JsonArray();
+            limitations.add("Disposable fixture mod, not the complete live Unyielding installation");
+            limitations.add("FakePlayer authorization and fresh views, not a real network reconnect");
+            limitations.add("Rendered client and packaged archive identity are reported separately");
+            result.add("limitations", limitations);
+            if (failure != null) result.addProperty("failure", failure.toString());
+
+            Files.createDirectories(resultFile.getParent());
+            Path temporary = resultFile.resolveSibling(".gametest-results-" + UUID.randomUUID() + ".tmp");
+            try {
+                Files.writeString(temporary, new GsonBuilder().setPrettyPrinting().create().toJson(result) + "\n",
+                        StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+                Files.move(temporary, resultFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
         }
     }
 

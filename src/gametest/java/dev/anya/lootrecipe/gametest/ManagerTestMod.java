@@ -16,6 +16,7 @@ public final class ManagerTestMod {
             () -> new Item(new Item.Properties().stacksTo(16)));
 
     public ManagerTestMod(IEventBus bus) {
+        RuntimeIdentityProbe.verifyIfRequested();
         ITEMS.register(bus);
         bus.addListener((RegisterGameTestsEvent event) -> event.register(ManagerGameTests.class));
     }

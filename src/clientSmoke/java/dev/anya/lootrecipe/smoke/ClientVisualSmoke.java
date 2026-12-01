@@ -21,7 +21,9 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -106,17 +108,16 @@ public final class ClientVisualSmoke {
                     checked.addProperty("scrollBottom", scenario.bottom);
                     checked.addProperty("screenshot", scenario.name + ".png");
                     RESULTS.add(checked);
-                    JsonObject captureIndex = new JsonObject();
-                    captureIndex.addProperty("fixtureOnly", true);
-                    captureIndex.addProperty("worldOpened", false);
-                    captureIndex.add("plannedScenarios", plannedScenarios());
-                    captureIndex.add("scenarios", RESULTS.deepCopy());
-                    Files.writeString(minecraft.gameDirectory.toPath().resolve("capture-index.json"), captureIndex.toString());
+                    writeCaptureIndex(minecraft);
                     capture(minecraft, scenario.name + ".png");
                     advance(4);
                 }
                 case 4 -> {
                     if (!SCREENSHOT_FINISHED.get()) return;
+                    Path captured = minecraft.gameDirectory.toPath().resolve("screenshots").resolve(scenario.name + ".png");
+                    RESULTS.get(scenarioIndex).getAsJsonObject().addProperty("sha256",
+                            HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(captured))));
+                    writeCaptureIndex(minecraft);
                     scenarioIndex++;
                     if (scenarioIndex < SCENARIOS.size()) advance(0);
                     else finish(minecraft);
@@ -129,6 +130,15 @@ public final class ClientVisualSmoke {
             stage = 99;
             System.exit(1);
         }
+    }
+
+    private static void writeCaptureIndex(Minecraft minecraft) throws IOException {
+        JsonObject captureIndex = new JsonObject();
+        captureIndex.addProperty("fixtureOnly", true);
+        captureIndex.addProperty("worldOpened", false);
+        captureIndex.add("plannedScenarios", plannedScenarios());
+        captureIndex.add("scenarios", RESULTS.deepCopy());
+        Files.writeString(minecraft.gameDirectory.toPath().resolve("capture-index.json"), captureIndex.toString());
     }
 
     private static JsonObject checkGeometry(Screen screen, Scenario scenario) throws ReflectiveOperationException {
@@ -203,7 +213,7 @@ public final class ClientVisualSmoke {
     private static void capture(Minecraft minecraft, String name) throws IOException {
         Path screenshot = minecraft.gameDirectory.toPath().resolve("screenshots").resolve(name);
         Files.createDirectories(screenshot.getParent());
-        Files.deleteIfExists(screenshot);
+        require(!Files.exists(screenshot), "Refusing to overwrite an existing original capture: " + name);
         SCREENSHOT_FINISHED.set(false);
         Screenshot.grab(minecraft.gameDirectory, name, minecraft.getMainRenderTarget(), message -> {
             try {

@@ -12,11 +12,17 @@ repositories { mavenCentral() }
 sourceSets {
     gametest {
         compileClasspath += sourceSets.main.output
-        runtimeClasspath += sourceSets.main.output
     }
     clientSmoke {
         compileClasspath += sourceSets.main.output
-        runtimeClasspath += sourceSets.main.output
+    }
+    packagedServerRuntime {
+        java.setSrcDirs([])
+        resources.setSrcDirs([])
+    }
+    packagedClientRuntime {
+        java.setSrcDirs([])
+        resources.setSrcDirs([])
     }
 }
 configurations {
@@ -25,15 +31,73 @@ configurations {
     clientSmokeImplementation.extendsFrom implementation
     clientSmokeRuntimeOnly.extendsFrom runtimeOnly
 }
+
+// Verification runs deliberately contain archives only. In particular, neither
+// the main output nor a fixture's compiled/resource directories can shadow a JAR.
+sourceSets.packagedServerRuntime.runtimeClasspath = configurations.packagedServerRuntimeRuntimeClasspath
+sourceSets.packagedClientRuntime.runtimeClasspath = configurations.packagedClientRuntimeRuntimeClasspath
+
+def productionJar = tasks.named('jar', Jar)
+def gametestJar = tasks.register('gametestJar', Jar) {
+    group = 'verification'
+    description = 'Packages the separate hosted GameTest fixture mod.'
+    archiveBaseName = 'Loot-and-Recipe-Manager-test-fixtures'
+    destinationDirectory = layout.buildDirectory.dir('test-fixtures')
+    from sourceSets.gametest.output
+    dependsOn tasks.named('gametestClasses')
+}
+def clientSmokeJar = tasks.register('clientSmokeJar', Jar) {
+    group = 'verification'
+    description = 'Packages the separate hosted client evidence fixture mod.'
+    archiveBaseName = 'Loot-and-Recipe-Manager-client-fixtures'
+    destinationDirectory = layout.buildDirectory.dir('test-fixtures')
+    from sourceSets.clientSmoke.output
+    dependsOn tasks.named('clientSmokeClasses')
+}
+
 dependencies {
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    packagedServerRuntimeRuntimeOnly files(
+        productionJar.flatMap { it.archiveFile }, gametestJar.flatMap { it.archiveFile })
+    packagedClientRuntimeRuntimeOnly files(
+        productionJar.flatMap { it.archiveFile }, gametestJar.flatMap { it.archiveFile },
+        clientSmokeJar.flatMap { it.archiveFile })
 }
+
+def packagedGuard = { String taskName, runtimeSourceSet, List archives ->
+    tasks.register(taskName) {
+        group = 'verification'
+        description = 'Rejects source-directory substitution before packaged-JAR execution.'
+        dependsOn archives
+        doLast {
+            def runtimeFiles = runtimeSourceSet.runtimeClasspath.files.collect { it.canonicalFile }.toSet()
+            def sourceOutputs = files(sourceSets.main.output, sourceSets.gametest.output,
+                sourceSets.clientSmoke.output).files.collect { it.canonicalFile }.toSet()
+            if (!runtimeFiles.intersect(sourceOutputs).isEmpty() || runtimeFiles.any { it.isDirectory() }) {
+                throw new GradleException('Packaged verification contains a source/output directory.')
+            }
+            archives.each { archive ->
+                def requiredJar = archive.get().archiveFile.get().asFile.canonicalFile
+                if (!requiredJar.isFile() || !runtimeFiles.contains(requiredJar)) {
+                    throw new GradleException('Packaged verification is missing a required production/fixture JAR.')
+                }
+            }
+        }
+    }
+}
+def verifyPackagedServerRuntime = packagedGuard('verifyPackagedServerRuntime',
+    sourceSets.packagedServerRuntime, [productionJar, gametestJar])
+def verifyPackagedClientRuntime = packagedGuard('verifyPackagedClientRuntime',
+    sourceSets.packagedClientRuntime, [productionJar, gametestJar, clientSmokeJar])
+
 neoForge {
     version = '21.1.249'
     addModdingDependenciesTo sourceSets.gametest
     addModdingDependenciesTo sourceSets.clientSmoke
+    addModdingDependenciesTo sourceSets.packagedServerRuntime
+    addModdingDependenciesTo sourceSets.packagedClientRuntime
     mods {
         loot_recipe_manager { sourceSet sourceSets.main }
         loot_recipe_manager_test { sourceSet sourceSets.gametest }
@@ -44,25 +108,42 @@ neoForge {
         server { server(); programArgument '--nogui'; loadedMods = [mods.loot_recipe_manager] }
         gameTestServer {
             type = 'gameTestServer'
-            sourceSet = sourceSets.gametest
+            sourceSet = sourceSets.packagedServerRuntime
             gameDirectory = file('run-gametest')
-            loadedMods = [mods.loot_recipe_manager, mods.loot_recipe_manager_test]
+            loadedMods = []
+            taskBefore verifyPackagedServerRuntime
             systemProperty 'neoforge.enabledGameTestNamespaces', 'loot_recipe_manager_test'
+            systemProperty 'loot_recipe_manager.packagedVerification', 'true'
+            systemProperty 'loot_recipe_manager.runtimeKind', 'server-gametest'
+            systemProperties.put('loot_recipe_manager.expectedJar', productionJar.flatMap { it.archiveFile }.map { it.asFile.absolutePath })
+            systemProperties.put('loot_recipe_manager.expectedFixtureJar', gametestJar.flatMap { it.archiveFile }.map { it.asFile.absolutePath })
         }
         clientSmoke {
             client()
-            sourceSet = sourceSets.clientSmoke
+            sourceSet = sourceSets.packagedClientRuntime
             gameDirectory = file('run-client-smoke')
-            loadedMods = [mods.loot_recipe_manager, mods.loot_recipe_manager_smoke]
+            loadedMods = []
+            taskBefore verifyPackagedClientRuntime
             systemProperty 'loot_recipe_manager.clientSmoke', 'true'
+            systemProperty 'loot_recipe_manager.packagedVerification', 'true'
+            systemProperty 'loot_recipe_manager.runtimeKind', 'client-layout'
+            systemProperties.put('loot_recipe_manager.expectedJar', productionJar.flatMap { it.archiveFile }.map { it.asFile.absolutePath })
+            systemProperties.put('loot_recipe_manager.expectedFixtureJar', gametestJar.flatMap { it.archiveFile }.map { it.asFile.absolutePath })
+            systemProperties.put('loot_recipe_manager.expectedSmokeJar', clientSmokeJar.flatMap { it.archiveFile }.map { it.asFile.absolutePath })
             programArguments.addAll('--width', '640', '--height', '480')
         }
         inGameEvidence {
             client()
-            sourceSet = sourceSets.clientSmoke
+            sourceSet = sourceSets.packagedClientRuntime
             gameDirectory = file('run-ingame-evidence')
-            loadedMods = [mods.loot_recipe_manager, mods.loot_recipe_manager_test, mods.loot_recipe_manager_smoke]
+            loadedMods = []
+            taskBefore verifyPackagedClientRuntime
             systemProperty 'loot_recipe_manager.inGameEvidence', 'true'
+            systemProperty 'loot_recipe_manager.packagedVerification', 'true'
+            systemProperty 'loot_recipe_manager.runtimeKind', 'client-ingame'
+            systemProperties.put('loot_recipe_manager.expectedJar', productionJar.flatMap { it.archiveFile }.map { it.asFile.absolutePath })
+            systemProperties.put('loot_recipe_manager.expectedFixtureJar', gametestJar.flatMap { it.archiveFile }.map { it.asFile.absolutePath })
+            systemProperties.put('loot_recipe_manager.expectedSmokeJar', clientSmokeJar.flatMap { it.archiveFile }.map { it.asFile.absolutePath })
             programArguments.addAll('--width', '1280', '--height', '720')
         }
     }

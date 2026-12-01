@@ -54,7 +54,55 @@ def load_json(path: Path) -> dict | None:
         return None
 
 
-def gather_visual(directory: str, label: str, result_name: str, outcome: str, in_world: bool) -> dict:
+def runtime_identity(directory: str, label: str, expected_kind: str, candidates: list[dict]) -> dict:
+    path = ROOT / directory / "runtime-identity.json"
+    report = load_json(path)
+    errors = []
+    if report is None:
+        errors.append("Runtime identity report is missing or invalid")
+    elif len(candidates) != 1:
+        errors.append("Exactly one production JAR is required for runtime linkage")
+    else:
+        expected = candidates[0]
+        observed = report.get("productionJar", {})
+        for key, value in {
+            "status": "passed", "runtimeKind": expected_kind,
+            "minecraft": "1.21.1", "neoforge": "21.1.249", "javaFeature": 21,
+            "sourceCommit": os.environ["GITHUB_SHA"],
+            "workflowRun": os.environ["GITHUB_RUN_ID"],
+        }.items():
+            if report.get(key) != value:
+                errors.append(f"Runtime identity field did not match: {key}")
+        for key, value in {"file": Path(expected["path"]).name,
+                           "sha256": expected["sha256"], "bytes": expected["bytes"]}.items():
+            if observed.get(key) != value:
+                errors.append(f"Loaded production JAR did not match artifact: {key}")
+        origins = report.get("classOrigins", [])
+        required_classes = {
+            "dev.anya.lootrecipe.ManagerService", "dev.anya.lootrecipe.RuntimeHooks",
+            "dev.anya.lootrecipe.core.RuleEngine",
+            "dev.anya.lootrecipe.gametest.RuntimeIdentityProbe",
+            "dev.anya.lootrecipe.gametest.ManagerTestMod",
+        }
+        if expected_kind.startswith("client-"):
+            required_classes.add("dev.anya.lootrecipe.smoke.ClientSmokeMod")
+        proven_classes = {entry.get("class") for entry in origins if isinstance(entry, dict)
+                          and entry.get("codeSourceMatchesJar") is True
+                          and entry.get("resourceBytesMatchJar") is True}
+        if not required_classes.issubset(proven_classes):
+            errors.append("Required archive class-origin checks are incomplete")
+    return {
+        "verifiedAgainstArtifact": not errors,
+        "expectedRuntimeKind": expected_kind,
+        "productionJar": report.get("productionJar") if report else None,
+        "report": copy_original(path, OUT / "results" / label / path.name) if path.is_file() else None,
+        "errors": errors,
+        "scope": "Loaded archive identity only; scenario outcomes are separate checks",
+    }
+
+
+def gather_visual(directory: str, label: str, result_name: str, outcome: str, in_world: bool,
+                  identity: dict) -> dict:
     run_dir = ROOT / directory
     result = load_json(run_dir / result_name)
     capture_index = load_json(run_dir / "capture-index.json")
@@ -75,17 +123,36 @@ def gather_visual(directory: str, label: str, result_name: str, outcome: str, in
         copied["renderedBy"] = "Minecraft 1.21.1 client on hosted Xvfb"
         copied["scenarioDetails"] = scenario_details.get(path.name)
         copied["scenarioMetadataAvailable"] = path.name in scenario_details
+        with path.open("rb") as original_png:
+            copied["pngSignatureValid"] = original_png.read(8) == b"\x89PNG\r\n\x1a\n"
+        copied["matchesCaptureDigest"] = (copied["scenarioDetails"] or {}).get("sha256") == copied["sha256"]
+        copied["productionJar"] = identity["productionJar"]
+        copied["packagedRuntimeVerified"] = identity["verifiedAgainstArtifact"]
         if in_world and (copied["scenarioDetails"] or {}).get("stage") == "WORLD":
             copied["scope"] = "actual-disposable-world-context"
+        elif in_world and (copied["scenarioDetails"] or {}).get("actualClientRequestResponse") is True:
+            copied["scope"] = "actual-disposable-world-client-request-response-view"
         screenshots.append(copied)
     observed_ids = {screenshot["scenarioId"] for screenshot in screenshots}
+    valid_plan = bool(planned_scenarios) and all(
+        isinstance(name, str) and bool(name.strip()) for name in planned_scenarios
+    )
+    valid_plan = valid_plan and len(set(planned_scenarios)) == len(planned_scenarios)
     missing = [name for name in planned_scenarios if isinstance(name, str) and name not in observed_ids]
     verified_visual_stage = bool(
         outcome == "success"
         and result and result.get("passed") is True
-        and (not in_world or result.get("worldOpened") is True)
-        and screenshots and planned_scenarios and not missing
+        and (not in_world or (result.get("worldOpened") is True and result.get("complete") is True
+             and result.get("disconnectRejoin", {}).get("completed") is True
+             and result.get("disconnectRejoin", {}).get("rollbackClientRecipeSyncVerified") is True
+             and result.get("clientRequestPacketsSentByDriver") == 3
+             and result.get("clientRequestResponsesObservedByDriver") == 3
+             and result.get("clientOpenCommandsSentByDriver") == 1
+             and result.get("clientOpenResponsesObservedByDriver") == 1))
+        and screenshots and valid_plan and not missing
         and all(screenshot["scenarioMetadataAvailable"] for screenshot in screenshots)
+        and all(screenshot["pngSignatureValid"] and screenshot["matchesCaptureDigest"] for screenshot in screenshots)
+        and identity["verifiedAgainstArtifact"]
     )
     reports = []
     for name in (result_name, "capture-index.json"):
@@ -100,9 +167,11 @@ def gather_visual(directory: str, label: str, result_name: str, outcome: str, in
         "reportedPass": result.get("passed") if result else None,
         "worldExpected": in_world,
         "worldOpenedReported": result.get("worldOpened") if result else None,
-        "testedCode": "development classpath from testedCommit; packaged JAR not launched by this check",
+        "testedCode": "packaged production JAR and separate fixture archives; runtime identity must pass",
+        "runtimeIdentity": identity,
         "screenshots": screenshots,
         "plannedScenarios": planned_scenarios,
+        "validScenarioPlan": valid_plan,
         "scenariosWithoutCapture": missing,
         "visualStageReportedComplete": verified_visual_stage,
         "screenshotStatus": (
@@ -112,7 +181,7 @@ def gather_visual(directory: str, label: str, result_name: str, outcome: str, in
         ),
         "reportsAndLogs": reports,
         "limitations": (
-            "Actual generated world and authoritative server views; direct test bridge. Not proof of remote multiplayer transport or the separate headless GameTest."
+            "Actual generated world and authoritative server views. Original scenes use a direct test bridge; labelled packet/reconnect scenes use real local client payloads and a new integrated server in the same client process. Not proof of remote multiplayer transport, a fresh client process or the separate headless GameTest."
             if in_world else
             "Real client rendering of synthetic fixture views only. No world, server connection or gameplay outcome is proven. Not screenshots of the headless GameTest."
         ),
@@ -149,18 +218,40 @@ def unit_reports() -> dict:
     }
 
 
-def game_test_reports() -> dict:
+def game_test_reports(identity: dict) -> dict:
     files = []
+    result = load_json(ROOT / "run-gametest/gametest-results.json")
+    expected_stages = [
+        "baseline_and_discovery", "invalid_batch_atomicity", "preview_and_permissions",
+        "specific_source_and_recipe_disable", "normal_reload_and_fresh_actor_state",
+        "first_rollback", "relative_weight_change",
+        "second_rollback_inventory_and_permission_revocation",
+    ]
     for path in sorted((ROOT / "run-gametest/logs").glob("*.log")):
         files.append(copy_original(path, OUT / "logs/headless-gametest" / path.name))
-    path = ROOT / "run-gametest/gametest-results.xml"
-    if path.is_file():
-        files.append(copy_original(path, OUT / "results/headless-gametest" / path.name))
+    for name in ("gametest-results.xml", "gametest-results.json"):
+        path = ROOT / "run-gametest" / name
+        if path.is_file():
+            files.append(copy_original(path, OUT / "results/headless-gametest" / path.name))
+    complete = bool(
+        result and result.get("status") == "passed"
+        and result.get("scenario") == "actualLootRecipesPermissionsAndRollback"
+        and result.get("runtimeKind") == "server-gametest"
+        and result.get("executedScenarios") == 1 and result.get("passedScenarios") == 1
+        and result.get("failedScenarios") == 0
+        and result.get("completedStages") == expected_stages
+        and isinstance(result.get("assertionsPassed"), int) and result["assertionsPassed"] > 0
+        and len(result.get("passedChecks", [])) == result["assertionsPassed"]
+        and identity["verifiedAgainstArtifact"]
+    )
     return {
         "scope": "headless-actual-loot-crafting-and-permission-scenario",
         "stepOutcome": os.environ.get("EVIDENCE_GAME_TEST_OUTCOME", "unknown"),
         "screenshotStatus": "No screenshot: GameTest server has no rendered client",
         "screenshots": [],
+        "runtimeIdentity": identity,
+        "scenarioReportedComplete": complete,
+        "reportedResult": result,
         "reportsAndLogs": files,
         "limitations": "FakePlayer requests are not a real network disconnect/reconnect. Separate visual captures do not depict this execution.",
     }
@@ -189,15 +280,40 @@ def main() -> None:
         if path.name.endswith("-sources.jar"):
             continue
         copied = copy_original(path, OUT / "candidate-jar" / path.name)
-        copied["runtimeLinkage"] = "Built from testedCommit. The configured checks launch development outputs, not this packaged JAR."
+        copied["runtimeLinkage"] = "Runtime identity reports compare the loaded archive and class origins with this exact SHA-256 and byte count."
         copied["allConfiguredStepsSuccessful"] = all(value == "success" for value in outcomes.values())
         candidates.append(copied)
+    identities = {
+        "headlessGameTest": runtime_identity("run-gametest", "headless-gametest", "server-gametest", candidates),
+        "layoutDemo": runtime_identity("run-client-smoke", "layout-demo", "client-layout", candidates),
+        "inGameViews": runtime_identity("run-ingame-evidence", "in-game", "client-ingame", candidates),
+    }
     stages = [
         unit_reports(),
-        game_test_reports(),
-        gather_visual("run-client-smoke", "layout-demo", "client-smoke-result.json", outcomes["layoutDemo"], False),
-        gather_visual("run-ingame-evidence", "in-game", "ingame-evidence-result.json", outcomes["inGameViews"], True),
+        game_test_reports(identities["headlessGameTest"]),
+        gather_visual("run-client-smoke", "layout-demo", "client-smoke-result.json", outcomes["layoutDemo"], False,
+                      identities["layoutDemo"]),
+        gather_visual("run-ingame-evidence", "in-game", "ingame-evidence-result.json", outcomes["inGameViews"], True,
+                      identities["inGameViews"]),
     ]
+    identity_errors = [f"{name}: {error}" for name, proof in identities.items()
+                       if outcomes[name] == "success" for error in proof["errors"]]
+    if outcomes["headlessGameTest"] == "success" and not stages[1]["scenarioReportedComplete"]:
+        identity_errors.append("Headless GameTest: successful step lacks its complete passing scenario report")
+    for stage in stages[2:]:
+        if stage["stepOutcome"] == "success" and not stage["visualStageReportedComplete"]:
+            identity_errors.append(f"{stage['scope']}: successful step lacks complete original capture evidence")
+    counts = stages[0]["reportedCounts"]
+    if outcomes["compileAndUnit"] == "success" and (
+        not counts or counts["tests"] <= counts["skipped"] or counts["failures"] or counts["errors"]
+    ):
+        identity_errors.append("Core tests: successful step lacks a nonempty passing XML result")
+    for candidate in candidates:
+        candidate["packagedRuntimeVerified"] = all(proof["verifiedAgainstArtifact"] for proof in identities.values())
+        candidate["allEvidenceChecksSuccessful"] = (
+            candidate["allConfiguredStepsSuccessful"] and not identity_errors
+            and candidate["packagedRuntimeVerified"]
+        )
     for stage in stages:
         stage["testedCommit"] = commit
         stage["runUrl"] = run_url
@@ -212,7 +328,7 @@ def main() -> None:
         if path.is_file():
             launch_logs.append(copy_original(path, OUT / "logs/launch" / log_name))
     manifest = {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "artifactName": name,
         "repository": repository,
         "testedCommit": commit,
@@ -221,6 +337,7 @@ def main() -> None:
         "runUrl": run_url,
         "runner": "standard GitHub-hosted ubuntu-latest in public repository",
         "stepOutcomes": outcomes,
+        "evidenceValidationErrors": identity_errors,
         "candidateJars": candidates,
         "stages": stages,
         "launchLogs": launch_logs,
@@ -232,7 +349,7 @@ def main() -> None:
         "# Loot and Recipe Manager — evidence", "",
         f"Artifact: `{name}`", "", f"Tested source commit: `{commit}`", "",
         f"Actions run: {run_url} (attempt {attempt})", "",
-        "These checks run compiled development outputs from the commit above. Candidate JAR hashes identify packaging from that commit; they do not claim that the binary JAR was launched.", "",
+        "Minecraft checks are configured to launch the production JAR plus separate fixture JARs. Each runtime proof must match the delivered production archive's SHA-256 and byte count and verify class origins. Identity alone does not establish a passing scenario; inspect each step and its reports below.", "",
         "## Check scope", "",
         "| Check | Step outcome | Screenshot scope |", "| --- | --- | --- |",
     ]
@@ -259,6 +376,8 @@ def main() -> None:
         with Path(summary_path).open("a", encoding="utf-8") as summary:
             summary.write(f"## Evidence bundle\n\nArtifact: `{name}`\n\nSource: `{commit}`\n\nRun: {run_url}\n\nOriginal PNGs: {screenshot_count}. Headless checks have no screenshots. Separate visual runs retain their actual scope.\n")
     print(json.dumps({"artifactName": name, "testedCommit": commit, "originalPngs": screenshot_count, "runUrl": run_url}))
+    if identity_errors:
+        raise SystemExit("Evidence validation failed: " + "; ".join(identity_errors))
 
 
 if __name__ == "__main__":
