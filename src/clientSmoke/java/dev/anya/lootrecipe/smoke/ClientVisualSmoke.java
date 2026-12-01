@@ -18,6 +18,7 @@ import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
+import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,6 +27,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.imageio.ImageIO;
 
 /**
  * Fixture rendering only: this process never opens a world or connects to a server.
@@ -117,7 +119,12 @@ public final class ClientVisualSmoke {
                     Path captured = minecraft.gameDirectory.toPath().resolve("screenshots").resolve(scenario.name + ".png");
                     RESULTS.get(scenarioIndex).getAsJsonObject().addProperty("sha256",
                             HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(captured))));
+                    JsonObject contrast = measureTextContrast(captured, scenario,
+                            RESULTS.get(scenarioIndex).getAsJsonObject().get("bodyTop").getAsInt());
+                    RESULTS.get(scenarioIndex).getAsJsonObject().add("pixelContrast", contrast);
                     writeCaptureIndex(minecraft);
+                    require(contrast.get("passed").getAsBoolean(),
+                            "Original screenshot custom text lacks brightness or contrast: " + scenario.name + " " + contrast);
                     scenarioIndex++;
                     if (scenarioIndex < SCENARIOS.size()) advance(0);
                     else finish(minecraft);
@@ -227,6 +234,82 @@ public final class ClientVisualSmoke {
         });
     }
 
+    /** Read-only pixel measurements on the native PNG, independent of widget geometry. */
+    private static JsonObject measureTextContrast(Path screenshot, Scenario scenario, int bodyTop) throws IOException {
+        BufferedImage image = ImageIO.read(screenshot.toFile());
+        require(image != null && image.getWidth() >= scenario.width && image.getHeight() >= scenario.height,
+                "Native screenshot cannot be decoded at the expected GUI size");
+        double scaleX = (double) image.getWidth() / scenario.width;
+        double scaleY = (double) image.getHeight() / scenario.height;
+        double headerBackground = averageLuminance(image, scaleX, scaleY, 2, 2, 10, 10);
+        JsonArray regions = new JsonArray();
+        regions.add(textRegion(image, scaleX, scaleY, "custom heading", 16, 12,
+                Math.min(scenario.width - 16, 280), 22, headerBackground));
+        regions.add(textRegion(image, scaleX, scaleY, "custom footer", 16, scenario.height - 20,
+                scenario.width - 84, scenario.height - 10, headerBackground));
+        if (!scenario.bottom) {
+            double panelBackground = averageLuminance(image, scaleX, scaleY, 18, bodyTop + 2, 21, bodyTop + 6);
+            regions.add(textRegion(image, scaleX, scaleY, "custom body status", 24, bodyTop + 8,
+                    scenario.width - 40, bodyTop + 18, panelBackground));
+        }
+        boolean passed = true;
+        for (var region : regions) passed &= region.getAsJsonObject().get("passed").getAsBoolean();
+        JsonObject result = new JsonObject();
+        result.addProperty("passed", passed);
+        result.addProperty("method", "Read original PNG only; linearized sRGB relative luminance in known custom text regions, compared with nearby background; no image edits");
+        result.addProperty("minimumContrastRatio", 4.5);
+        result.addProperty("minimumBrightTextGuiPixels", 40);
+        result.addProperty("brightPixelMinimumRelativeLuminance", 0.25);
+        result.addProperty("bodyStatusChecked", !scenario.bottom);
+        result.add("regions", regions);
+        return result;
+    }
+
+    private static JsonObject textRegion(BufferedImage image, double scaleX, double scaleY, String label,
+                                         int left, int top, int right, int bottom, double background) {
+        int brightPixels = 0;
+        double sum = 0;
+        for (int y = (int) Math.ceil(top * scaleY); y < (int) Math.floor(bottom * scaleY); y++) {
+            for (int x = (int) Math.ceil(left * scaleX); x < (int) Math.floor(right * scaleX); x++) {
+                double luminance = luminance(image.getRGB(x, y));
+                if (luminance >= 0.25) { brightPixels++; sum += luminance; }
+            }
+        }
+        double text = brightPixels == 0 ? 0 : sum / brightPixels;
+        double ratio = (text + 0.05) / (background + 0.05);
+        int minimumPixels = (int) Math.ceil(40 * scaleX * scaleY);
+        JsonObject result = new JsonObject();
+        result.addProperty("region", label);
+        result.addProperty("brightPixels", brightPixels);
+        result.addProperty("minimumBrightPixels", minimumPixels);
+        result.addProperty("backgroundRelativeLuminance", background);
+        result.addProperty("meanBrightTextRelativeLuminance", text);
+        result.addProperty("contrastRatio", ratio);
+        result.addProperty("passed", brightPixels >= minimumPixels && ratio >= 4.5);
+        return result;
+    }
+
+    private static double averageLuminance(BufferedImage image, double scaleX, double scaleY,
+                                           int left, int top, int right, int bottom) {
+        int pixels = 0;
+        double total = 0;
+        for (int y = (int) Math.ceil(top * scaleY); y < (int) Math.floor(bottom * scaleY); y++) {
+            for (int x = (int) Math.ceil(left * scaleX); x < (int) Math.floor(right * scaleX); x++) {
+                total += luminance(image.getRGB(x, y)); pixels++;
+            }
+        }
+        return total / Math.max(1, pixels);
+    }
+
+    private static double luminance(int rgb) {
+        return 0.2126 * linear((rgb >>> 16) & 255) + 0.7152 * linear((rgb >>> 8) & 255) + 0.0722 * linear(rgb & 255);
+    }
+
+    private static double linear(int channel) {
+        double value = channel / 255.0;
+        return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+    }
+
     private static void finish(Minecraft minecraft) throws IOException {
         // Refresh payloads after closing must not steal the player's current screen.
         minecraft.screen.onClose();
@@ -243,6 +326,7 @@ public final class ClientVisualSmoke {
         result.addProperty("serverConnected", false);
         result.addProperty("networkActionsInvoked", 0);
         result.addProperty("lateResponseIgnored", true);
+        result.addProperty("originalScreenshotTextContrastChecked", true);
         result.add("plannedScenarios", plannedScenarios());
         result.add("scenarios", RESULTS);
         Files.writeString(minecraft.gameDirectory.toPath().resolve("client-smoke-result.json"), result.toString());

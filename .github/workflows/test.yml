@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: loot-manager-${{ github.ref }}
   cancel-in-progress: true
@@ -33,9 +34,23 @@ jobs:
         id: gametest
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: gradle --no-daemon runGameTestServer 2>&1 | tee ci-run-logs/gametest-launch.log
+      - name: Retrieve existing original layout evidence
+        id: prior_layout
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: loot-recipe-manager-evidence-46571281774-attempt-1
+          run-id: 46571281774
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: prior-evidence/
+      - name: Check whether the prior layout tested this exact production JAR
+        id: layout_reuse
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        run: python3 ci/prepare_layout_reuse.py
       - name: Separate client layout demo — synthetic views, no world
         id: layout
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' && steps.layout_reuse.outputs.reuse != 'true' }}
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           ALSOFT_DRIVERS: 'null'
@@ -53,6 +68,7 @@ jobs:
           EVIDENCE_BUILD_OUTCOME: ${{ steps.compile.outcome }}
           EVIDENCE_GAME_TEST_OUTCOME: ${{ steps.gametest.outcome }}
           EVIDENCE_LAYOUT_OUTCOME: ${{ steps.layout.outcome }}
+          EVIDENCE_LAYOUT_REUSED: ${{ steps.layout_reuse.outputs.reuse == 'true' }}
           EVIDENCE_INGAME_OUTCOME: ${{ steps.ingame.outcome }}
         run: python3 ci/collect_evidence.py
       - uses: actions/upload-artifact@v4

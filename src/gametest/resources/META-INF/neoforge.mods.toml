@@ -8,6 +8,9 @@ version="1.0.0"
 displayName="Loot and Recipe Manager hosted test fixtures"
 description='''Disposable test content, excluded from the production JAR.'''
 
+[[mixins]]
+config="loot_recipe_manager_test.mixins.json"
+
 [[dependencies.loot_recipe_manager_test]]
 modId="loot_recipe_manager"
 type="required"

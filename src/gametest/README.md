@@ -26,9 +26,23 @@ It verifies:
   the selected recipe toggle; a `neoforge:false` recipe never becomes craftable.
 - Test actors' inventories remain unchanged.
 
-The seed sample is seeds 1 through 128. It tests deterministic behavior, not an
-estimated exact probability. Expected deterministic outcomes (disabled source,
-sole eligible item, and preserved modifier) are asserted directly as well.
+The sample uses indices 1 through 128 mapped to 64-bit seeds by the SplitMix64
+mixing sequence in `sampleSeed`; the result JSON records the exact formula.
+Adjacent small random seeds can correlate the first choice of a single-roll
+table, so they are not used as a coverage sample. Resolved tag membership is
+asserted separately from actual generation of both tag items. This tests
+deterministic behavior, not an estimated exact probability. Expected
+deterministic outcomes (disabled source, sole eligible item, and preserved
+modifier) are asserted directly as well.
+
+The fixture adds a required mixin to `GameTestServer.waitUntilNextTick`, enabled
+only by the `gameTestServer` run property. Vanilla's queued-task drain remains
+intact; a monotonic 50 ms pacing interval caps the server at 20 ticks per second.
+The 2400-tick scenario timeout therefore has its normal 120-second wall-time
+scale instead of expiring in roughly one second while reload futures are still
+pending. No gameplay assertion or timeout count is relaxed. The result JSON
+records whether pacing was enabled, observed paced waits, and elapsed wall time.
+The pacing code and mixin are excluded from the production archive.
 
 FakePlayer requests exercise server handlers and permission enforcement. A new
 FakePlayer with the same profile verifies a fresh authoritative view after

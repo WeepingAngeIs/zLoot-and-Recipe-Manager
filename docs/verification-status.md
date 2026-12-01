@@ -10,6 +10,10 @@ The prepared tree was pushed to the isolated branch at `057a0d5e49668946f67e0d65
 
 [The second hosted run](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46570991695), at `d6cb212b653048d028407ea70016852e553d3081`, compiled production code but exposed missing Minecraft-provided JSON dependencies in the JUnit source set. Its runtime stages were skipped and it captured no screenshots. The test source set now receives the target's modding dependencies, and the compile stage checks both fixture source sets before running the unit suite.
 
+[The third hosted run](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46571281774), at `45e1916054388ef0f3c99392cfabc61d557e2fc1`, compiled all source sets and passed all 29 unit tests. All three Minecraft launches proved the packaged JAR identity. Seven original synthetic-layout PNGs were collected, but subsequent visual review found that a second background pass obscured custom text. Those captures remain original diagnostic evidence and are explicitly blocked from reuse as accepted visual evidence. The production screen's render order is corrected, and new PNG contrast assertions supplement geometry checks.
+
+The same run's headless fixture exposed correlated adjacent random seeds in a single-roll tag sample and an unpaced 2400-tick timeout in about one second. The revised fixture checks actual tag membership, uses documented deterministic mixed seeds, preserves all behavioral assertions and applies test-only 20 TPS pacing. Its in-game stage stalled before opening a world at the standard first-run accessibility screen; the revised driver uses that screen's native Continue path and a bounded diagnostic startup timeout. No fully passing runtime result is claimed from the third run.
+
 ## Work completed without executing project code
 
 - Implemented the server-authorized source catalog, preview/editor protocol and scaled client screen.

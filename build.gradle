@@ -114,6 +114,7 @@ neoForge {
             loadedMods = []
             taskBefore verifyPackagedServerRuntime
             systemProperty 'neoforge.enabledGameTestNamespaces', 'loot_recipe_manager_test'
+            systemProperty 'loot_recipe_manager.gameTestPacing', 'true'
             systemProperty 'loot_recipe_manager.packagedVerification', 'true'
             systemProperty 'loot_recipe_manager.runtimeKind', 'server-gametest'
             systemProperties.put('loot_recipe_manager.expectedJar', productionJar.flatMap { it.archiveFile }.map { it.asFile.absolutePath })

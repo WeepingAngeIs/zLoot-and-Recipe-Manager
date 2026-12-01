@@ -30,6 +30,7 @@ import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -77,6 +78,9 @@ public final class ManagerGameTests {
         private final List<String> completedStages = new ArrayList<>();
         private final Path resultFile = FMLPaths.GAMEDIR.get().toAbsolutePath().normalize()
                 .resolve("gametest-results.json");
+        private final long startedNanos = System.nanoTime();
+        private final long initialPacedWaitCalls = GameTestPacing.waitCalls();
+        private final long initialWaitNanos = GameTestPacing.totalWaitNanos();
         private String firstBackup;
         private String weightBackup;
         private String staleToken;
@@ -195,6 +199,7 @@ public final class ManagerGameTests {
         }
 
         private void baselineAndDiscovery() {
+            check(GameTestPacing.enabled(), "asynchronous scenario uses the fixture's explicit 20 TPS wall-clock pacing");
             check(initial.isEmpty(), "test run starts with an empty manager override set");
             check(RuntimeHooks.originals("loot_table").containsKey(SELECTED),
                     "real datapack loading was captured by the scanDirectory mixin");
@@ -208,6 +213,11 @@ public final class ManagerGameTests {
             modifierPreserved();
             check(count(id("nested"), ManagerTestMod.RELIC.get(), 5) == 1,
                     "nested-table fixture follows its real child table");
+            TagKey<Item> relicPool = TagKey.create(Registries.ITEM, ResourceLocation.parse(id("relic_pool")));
+            check(new ItemStack(ManagerTestMod.RELIC.get()).is(relicPool),
+                    "resolved fixture tag contains the modded relic despite an optional missing member");
+            check(new ItemStack(Items.DIAMOND).is(relicPool),
+                    "resolved fixture tag contains the related diamond");
             check(countAcrossSeeds(id("tagged"), ManagerTestMod.RELIC.get()) > 0,
                     "expanded item tag includes the modded relic");
             check(countAcrossSeeds(id("tagged"), Items.DIAMOND) > 0,
@@ -381,9 +391,18 @@ public final class ManagerGameTests {
         private int countAcrossSeeds(String id, Item item) {
             int total = 0;
             // Explicit deterministic sample for baseline existence and behavioral
-            // comparisons. This is not an estimator of exact table probability.
-            for (long seed = 1; seed <= 128; seed++) total += count(id, item, seed);
+            // comparisons. Spread adjacent indices over 64-bit seeds: sequential
+            // small seeds can correlate the first choice of a single-roll table.
+            // This is not an estimator of exact table probability.
+            for (long index = 1; index <= 128; index++) total += count(id, item, sampleSeed(index));
             return total;
+        }
+
+        private static long sampleSeed(long index) {
+            long mixed = index + 0x9e3779b97f4a7c15L;
+            mixed = (mixed ^ (mixed >>> 30)) * 0xbf58476d1ce4e5b9L;
+            mixed = (mixed ^ (mixed >>> 27)) * 0x94d049bb133111ebL;
+            return mixed ^ (mixed >>> 31);
         }
 
         private void recipePresent(String id, boolean expected) {
@@ -451,6 +470,16 @@ public final class ManagerGameTests {
             result.addProperty("failedScenarios", failure == null ? 0 : 1);
             result.addProperty("assertionsPassed", passedChecks.size());
             result.addProperty("runtimeKind", System.getProperty("loot_recipe_manager.runtimeKind", "unspecified"));
+            JsonObject timing = new JsonObject();
+            timing.addProperty("pacingEnabled", GameTestPacing.enabled());
+            timing.addProperty("method", "Fixture-only waitUntilNextTick RETURN mixin; preserve vanilla task drain and cap tick completions at 20 TPS using System.nanoTime and parkNanos");
+            timing.addProperty("tickPeriodNanos", GameTestPacing.TICK_PERIOD_NANOS);
+            timing.addProperty("nominalTimeoutTicks", 2400);
+            timing.addProperty("nominalTimeoutSecondsAt20Tps", 120);
+            timing.addProperty("scenarioElapsedWallMillis", (System.nanoTime() - startedNanos) / 1_000_000L);
+            timing.addProperty("pacedWaitCallsDuringScenario", GameTestPacing.waitCalls() - initialPacedWaitCalls);
+            timing.addProperty("pacedWaitMillisDuringScenario", (GameTestPacing.totalWaitNanos() - initialWaitNanos) / 1_000_000L);
+            result.add("timing", timing);
             JsonArray stages = new JsonArray();
             completedStages.forEach(stages::add);
             result.add("completedStages", stages);
@@ -459,8 +488,9 @@ public final class ManagerGameTests {
             result.add("passedChecks", checks);
             JsonObject sampling = new JsonObject();
             sampling.addProperty("method", "Actual getRandomItems(params, seed), including existing global loot modifiers");
-            sampling.addProperty("firstSeed", 1);
-            sampling.addProperty("lastSeed", 128);
+            sampling.addProperty("firstSampleIndex", 1);
+            sampling.addProperty("lastSampleIndex", 128);
+            sampling.addProperty("seedMethod", "SplitMix64: z=index+0x9e3779b97f4a7c15; z=(z^(z>>>30))*0xbf58476d1ce4e5b9; z=(z^(z>>>27))*0x94d049bb133111eb; seed=z^(z>>>31), with Java long overflow");
             sampling.addProperty("rollsPerSelectedTable", 3);
             sampling.addProperty("purpose", "Deterministic behavior comparison; not an estimate of exact probability");
             result.add("lootSampling", sampling);

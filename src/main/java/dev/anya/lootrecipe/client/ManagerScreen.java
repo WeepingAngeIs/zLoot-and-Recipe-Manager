@@ -226,7 +226,9 @@ public final class ManagerScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics, mouseX, mouseY, partialTick);
+        // In 1.21.1 Screen.render draws renderBackground before its registered
+        // widgets. Run it once, first; a final super call would cover our text.
+        super.render(graphics, mouseX, mouseY, partialTick);
         String heading = font.plainSubstrByWidth(string(view, "title", "Loot and Recipe Manager"), width - PAD * 2);
         graphics.drawString(font, heading, PAD, 12, TEXT, false);
         graphics.drawString(font, "Server revision " + number(view, "version", 0), PAD, 24, MUTED, false);
@@ -257,7 +259,6 @@ public final class ManagerScreen extends Screen {
         String footer = localStatus.isBlank() ? "Scroll to review all details and actions" : localStatus;
         graphics.drawString(font, font.plainSubstrByWidth(footer, Math.max(20, width - PAD * 2 - 68)),
                 PAD, height - 20, localStatus.isBlank() ? MUTED : ACCENT, false);
-        super.render(graphics, mouseX, mouseY, partialTick);
     }
 
     @Override

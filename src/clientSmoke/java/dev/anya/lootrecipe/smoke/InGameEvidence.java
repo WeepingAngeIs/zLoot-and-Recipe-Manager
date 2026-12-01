@@ -25,6 +25,7 @@ import java.util.function.Function;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.server.IntegratedServer;
@@ -105,6 +106,8 @@ public final class InGameEvidence {
     private static boolean disconnectReturned;
     private static boolean disconnectObserved;
     private static boolean reconnectVerified;
+    private static long bootStartedAt;
+    private static boolean nativeAccessibilityOnboardingCompleted;
     private static Phase phase = Phase.BOOT;
 
     private enum Phase {
@@ -156,7 +159,21 @@ public final class InGameEvidence {
             if (asynchronousFailure != null) throw new IllegalStateException("Asynchronous evidence operation failed", asynchronousFailure);
             switch (phase) {
                 case BOOT -> {
-                    if (!(client.screen instanceof TitleScreen title) || client.getOverlay() != null) return;
+                    if (bootStartedAt == 0) bootStartedAt = System.nanoTime();
+                    require(System.nanoTime() - bootStartedAt < 120_000_000_000L,
+                            "Initial client setup exceeded two minutes; screen="
+                                    + (client.screen == null ? "null" : client.screen.getClass().getName())
+                                    + "; overlay=" + (client.getOverlay() == null ? "null" : client.getOverlay().getClass().getName()));
+                    if (client.getOverlay() != null) return;
+                    if (client.screen instanceof AccessibilityOnboardingScreen onboarding) {
+                        // The native Continue button invokes this exact method:
+                        // persist onboarding completion, then run the next-screen callback.
+                        // Do not dismiss or replace any other first-launch dialog.
+                        onboarding.onClose();
+                        nativeAccessibilityOnboardingCompleted = true;
+                        return;
+                    }
+                    if (!(client.screen instanceof TitleScreen title)) return;
                     require(client.level == null && client.getConnection() == null, "Evidence must start without an existing world or connection");
                     Path world = client.gameDirectory.toPath().resolve("saves").resolve(WORLD);
                     require(!Files.exists(world), "Refusing to reuse an existing world: " + WORLD);
@@ -614,6 +631,7 @@ public final class InGameEvidence {
         result.add("disconnectRejoin", RECONNECT.deepCopy());
         result.addProperty("headlessGameTestScreenshotProof", false);
         result.addProperty("importedWorldOrPlayerData", false);
+        result.addProperty("nativeAccessibilityOnboardingCompleted", nativeAccessibilityOnboardingCompleted);
         return result;
     }
 
