@@ -1,10 +1,49 @@
 # Verification status — 2026-11-30
 
-Status: **authorized hosted verification in progress**.
+Status: **hosted fixture verification passed; complete live Unyielding compatibility remains unverified**.
 
 The authorized target is `WeepingAngeIs/zLoot-and-Recipe-Manager`, on isolated branch `codex/loot-recipe-manager-20261130`. Its base commit is `5816347e9524b6d4a358ccd3b1819b4a90a39b82`.
 
 The user explicitly authorized the prepared public source push to the named isolated branch and execution of its free standard GitHub-hosted workflow on 2026-11-30. Earlier blocked transfer attempts produced no build or test evidence. Merging, default-branch changes, releases, paid runners, visibility changes and live/TEST installation remain excluded.
+
+## Exact tested build and evidence
+
+| Field | Verified value |
+| --- | --- |
+| Passing build/server run | [46576871027, attempt 1](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46576871027) |
+| Tested source commit | `2b04d95e03910bb81a7e2654f93bd7a604db4349` |
+| Production JAR | `Loot-and-Recipe-Manager-1.21.1-neoforge-0.1.0-beta.1.jar` |
+| JAR size | 95,155 bytes |
+| JAR SHA-256 | `417692007ccf2f088417ecfd4bc15b813b191ebef079a6047487ab245c30e168` |
+| Runtime target | Minecraft 1.21.1, NeoForge 21.1.249, Java 21 |
+| Consolidated artifact | [loot-recipe-manager-evidence-46576871027-attempt-1](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46576871027/artifacts/15453900058) |
+| Artifact ZIP SHA-256 | `8eeb28fc4c01f7ee685637caca7089635237f067ba20d1c0bbd18181c016b00e` |
+
+The production JAR was loaded as an archive, alongside a separate test fixture archive. Runtime identity, class origins and class-resource bytes matched the delivered production archive. Archive inspection found no test fixture classes, fixture resources, saved worlds or player files in the production JAR. All 60 checksums in the evidence bundle matched the downloaded files, and all 27 reused PNGs were byte-identical to their original captures. These inspections did not execute project code locally.
+
+| Scope | Result | Screenshot status |
+| --- | --- | --- |
+| Core/resource/persistence unit tests | 29 passed; 0 failures, errors or skips | Headless only; no screenshot |
+| Actual loot, crafting and permission GameTest | One required scenario passed; 149 assertions; all eight ordered stages complete | Headless server; no screenshot |
+| Separate client layout demo | Seven accepted original scenarios, including 320x240 and 640x360 GUI sizes | Reused original PNGs from run 46573631776 |
+| Separate integrated-world editor/lifecycle checks | Twenty accepted original scenarios, including actual payloads, disconnect/rejoin and rollback | Reused original PNGs from run 46573631776 |
+
+The eight completed headless stages cover baseline discovery and actual generation/crafting; invalid-batch atomicity; previews and permission denial; selected-source and recipe disable; normal reload and a fresh actor view; first rollback; relative weight 3 to 1; and second rollback, unchanged inventories and permission revocation. Search includes registry IDs and a spaced display name through the returned next-page request. The modded case uses a disposable registered relic, two independent sources, same-pool diamond, nested tables, an optional merged tag, false conditions, a dynamic read-only source and a scoped existing global loot modifier. The deterministic 128-seed sample compares behavior and is not a probability estimate.
+
+The accepted visual originals were executed at commit `53a6c31c2805424083a4dc92f6d161c73900b84d` in [run 46573631776](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46573631776), attempt 1. That run's independent headless failure is preserved in the history below. Its successful visual stages tested the exact same production JAR bytes. The final bundle keeps their original run, commit, fixture and scenario scope under `reused-visual/46573631776-attempt-1/`; the latest visual workflow steps correctly show `skipped`, with effective outcome `reused`. The bundle's `allRequiredChecksSatisfied`, `packagedRuntimeVerified` and `allEvidenceChecksSuccessful` are true. `allConfiguredStepsSuccessful` is false because it describes raw step outcomes, including those two intentional skips.
+
+The in-game lifecycle result records three actual request/response payload pairs and one command/response pair. It observes a full disconnect, stopped original integrated server, a new server/connection/player, the same generated world and owner, preserved rules/inventory, selected-source removal with an unaffected alternative source, and client recipe synchronization after reconnect and rollback. Original non-packet scenes use the labelled direct server test bridge. This is a same-client-process integrated-world check, not a remote multiplayer handshake or a fresh client-process restart.
+
+## Remaining coverage and feature boundaries
+
+- The supplied Unyielding 1.0.15 snapshot matches the target versions, but live enabled pack order, exact live config/datapack bytes and complete installed mod hashes remain uncaptured. No live or TEST installation occurred, and no historical restriction was imported.
+- The complete Unyielding mod set has not been executed with this JAR. The modded runtime case is the explicitly identified fixture mod.
+- Remote multiplayer reconnect, optional-client handshake, a complete process restart with persisted overrides and an independently concurrent external reload remain unverified. Persistence crash recovery is unit-tested; the visual lifecycle check restarts the integrated server within the same client process.
+- Granular edits apply to supported direct entries. Tag edits affect the whole tag entry, and nested-reference edits affect the whole reference; per-member exclusions and safely cloned caller-specific paths are not implemented. Shared-child scope is shown before applying.
+- Rules are installation-scoped. Integrated worlds in one client installation share the manager configuration.
+- A nonblocking rollback copy issue remains: recipe overrides share a generic summary that includes `weight 0`. Recipes have no weight control; the actual operation is recipe disable/restore.
+
+## Hosted iteration record
 
 The prepared tree was pushed to the isolated branch at `057a0d5e49668946f67e0d65d3608193f65a8ce4`. [The first hosted run](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46569335320) failed compilation because the loot-codec registry provider did not match the 1.21.1 API. It did not run Minecraft or capture screenshots. The next source revision repairs that API use and adds packaged-JAR runtime identity checks to every Minecraft stage. No passing test JAR is claimed at this checkpoint.
 
@@ -22,7 +61,9 @@ That run's headless scenario passed 20 assertions, including actual modded-item 
 
 Accepted visual evidence may be reused only after the hosted validator confirms the exact production JAR, original runtime identity, scenario completeness and original PNG hashes. Reused captures retain their original commit, run, attempt, fixture and scope. A successful visual stage from an overall failed run is not presented as a headless pass.
 
-## Work completed without executing project code
+[The sixth hosted run](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46576278449), at `8da5cdb65440b9316289829265767a7a166753de`, verified the corrected administrator and normal startup, then exposed a first-page assumption in the display-name fixture: Stone Bricks has 11 search matches, and the exact item is on page two. The test now follows the actual returned pagination action and bounds engine-facing failure text while preserving full diagnostics in JSON. Both visual reuse paths and the collector passed independently in that run. The seventh run is the complete passing result recorded above.
+
+## Implementation and pre-run source review
 
 - Implemented the server-authorized source catalog, preview/editor protocol and scaled client screen.
 - Implemented exact-target recipe/loot transformations and source-hash guards.

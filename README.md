@@ -2,7 +2,7 @@
 
 A permission-checked Minecraft **1.21.1 NeoForge** editor for discoverable recipe and loot sources, prepared for Cobblemon Unyielding. The initial overrides are empty. Existing datapacks, configs, player items and progression are preserved.
 
-**Current verification status: hosted verification in progress; no fully verified test build is claimed yet.** The isolated source push and free hosted verification are explicitly authorized. Execution results are recorded in the named evidence artifact. See [verification status](docs/verification-status.md).
+**Current verification status: the hosted fixture checks passed.** [Run 46576871027](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46576871027) passed 29 unit tests and one actual-server scenario with 149 assertions across eight stages. Its [consolidated evidence artifact](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46576871027/artifacts/15453900058) includes the exact test JAR and 27 accepted original screenshots reused from their own earlier visual run after byte-for-byte production-JAR matching. Complete live Unyielding compatibility remains unverified. See [verification status, exact hashes and coverage gaps](docs/verification-status.md).
 
 ## Intended use
 
@@ -73,18 +73,18 @@ The latest accessible complete snapshot is **Cobblemon Unyielding 1.0.15**, whos
 
 Those findings are evidence for preserving the current resources and showing warnings. They are not imported as presets. No existing JAR or datapack is recommended for immediate removal. Simply Swords pity, Apotheosis affix/rarity behavior, quest engines, brewing-specific mechanics, armor balancing and Raid Den IV settings remain separate without verified adapters.
 
-## Hosted verification plan
+## Hosted verification
 
 The only permitted build/test runner for this project is the free standard GitHub-hosted `ubuntu-latest` runner in this public repository. The prepared workflow has read-only repository permissions and no release, publish, deployment or installation job.
 
-It will compile on Java 21 against NeoForge 21.1.249 and run:
+It compiles on Java 21 against NeoForge 21.1.249 and checks:
 
 - JUnit resource-transform, hash-drift, duplicate-rule, validation, persistence, crash-recovery, backup and export tests.
 - One sequential GameTest scenario exercising actual modded-item loot and crafting, source-specific disable, weight 3→1, preserved unrelated/nested/tagged/conditional sources and an existing global loot modifier, recipe toggles, reload/rollback, permission denial/revocation, stale previews and unchanged inventories.
 - Xvfb client rendering fixtures at actual 320×240 and 640×360 GUI resolutions, including scrolling, search, weight input, read-only controls and long previews. These use fixture server views and do not claim a multiplayer connection test.
 - A separate in-game evidence run in a fresh disposable integrated world, showing real server responses for important editor scenarios. Original scenes use a direct server test bridge. Three labelled scenarios exercise real client payloads and gracefully disconnect/rejoin that same newly generated world, verifying persisted source/recipe restrictions, unchanged inventory and synchronized recipe restoration after rollback. This does not claim remote multiplayer or fresh-client-process coverage.
 
-One artifact named `loot-recipe-manager-evidence-<run_id>-attempt-<run_attempt>` will contain original screenshots, per-scenario scope and source/run metadata, reports/logs and candidate JAR hashes. The Minecraft checks launch the packaged production JAR alongside separate fixture archives. Each runtime checks the loaded archive, class origins and original class-resource bytes; the collector matches the production SHA-256 and byte count to the delivered JAR. A passing identity check alone is not a passing test. Headless checks explicitly have no screenshots, and synthetic layout demos are separate from actual in-game views. See [the evidence policy](docs/evidence-policy.md). Fixture mods, items and test resources are excluded from the deliverable JAR.
+One artifact named `loot-recipe-manager-evidence-<run_id>-attempt-<run_attempt>` contains original screenshots, per-scenario scope and source/run metadata, reports/logs and candidate JAR hashes. The Minecraft checks launch the packaged production JAR alongside separate fixture archives. Each runtime checks the loaded archive, class origins and original class-resource bytes; the collector matches the production SHA-256 and byte count to the delivered JAR. Accepted visual stages can be reused only for the identical production JAR and retain their original run, commit and fixture. A passing identity check alone is not a passing test. Headless checks explicitly have no screenshots, and synthetic layout demos are separate from actual in-game views. See [the evidence policy](docs/evidence-policy.md). Fixture mods, items and test resources are excluded from the deliverable JAR.
 
 Pending gaps include remote multiplayer disconnect/reconnect and optional-client handshake, independent concurrent `/reload`, a full client/server process restart with persisted live-like overrides, and compatibility against the complete exact Unyielding mod set. The hosted fixtures cannot establish those facts by themselves.
 
