@@ -207,7 +207,12 @@ public final class ManagerGameTests {
                         }
                         // fail() throws; execute it through the test scheduler so
                         // GameTestInfo records it instead of a future swallowing it.
-                        final String failureMessage = "Loot and Recipe Manager integration: " + cause;
+                        String fullFailure = "Loot and Recipe Manager integration: " + cause;
+                        String detailSuffix = "... [full failure in gametest-results.json]";
+                        // Vanilla also places this message in a bounded failure
+                        // book. The JSON report above retains the full diagnostic.
+                        final String failureMessage = fullFailure.length() <= 800 ? fullFailure
+                                : fullFailure.substring(0, 800 - detailSuffix.length()) + detailSuffix;
                         helper.runAfterDelay(1L, () -> {
                             try {
                                 helper.fail(failureMessage);
@@ -261,8 +266,9 @@ public final class ManagerGameTests {
             JsonObject displayNameSearch = service.request(admin,
                     request("search", "query", "Stone Bricks"));
             success(displayNameSearch, "operator searches a display name containing a space");
-            contains(displayNameSearch, "minecraft:stone_bricks",
-                    "display-name query locates Stone Bricks without matching a registry ID");
+            int targetPage = followSearchPagesToItem(displayNameSearch, "Stone Bricks", "minecraft:stone_bricks");
+            check(targetPage > 0,
+                    "spaced display-name search follows the server's next-page navigation to the exact target item");
             JsonObject registrySearch = service.request(admin, request("search", "query", id("relic")));
             success(registrySearch, "operator searches by exact registry ID");
             contains(registrySearch, id("relic"), "registry query locates the exact modded item");
@@ -454,6 +460,43 @@ public final class ManagerGameTests {
 
         private void success(JsonObject result, String message) {
             check(!isError(result), message, result);
+        }
+
+        private int followSearchPagesToItem(JsonObject firstPage, String query, String targetItem) {
+            JsonObject page = firstPage;
+            for (int pageIndex = 0; pageIndex < 16; pageIndex++) {
+                for (JsonElement element : page.getAsJsonArray("rows")) {
+                    JsonObject row = element.getAsJsonObject();
+                    if (row.has("request") && row.get("request").isJsonObject()) {
+                        JsonObject rowRequest = row.getAsJsonObject("request");
+                        if (rowRequest.has("item") && targetItem.equals(rowRequest.get("item").getAsString())) {
+                            check(true, "display-name query locates the exact Stone Bricks item through its returned source request");
+                            return pageIndex;
+                        }
+                    }
+                }
+                JsonObject next = null;
+                for (JsonElement element : page.getAsJsonArray("actions")) {
+                    JsonObject action = element.getAsJsonObject();
+                    if (action.has("label") && "Next page".equals(action.get("label").getAsString())) {
+                        check(action.has("enabled") && action.get("enabled").getAsBoolean(),
+                                "display-name search next-page action is enabled");
+                        check(action.has("request") && action.get("request").isJsonObject(),
+                                "display-name search supplies an actual next-page request");
+                        next = action.getAsJsonObject("request").deepCopy();
+                        break;
+                    }
+                }
+                check(next != null, "exact display-name item remains reachable through the server's paged search");
+                check(next.has("action") && "search".equals(next.get("action").getAsString())
+                                && next.has("query") && query.equals(next.get("query").getAsString())
+                                && next.has("page") && next.get("page").getAsInt() == pageIndex + 1,
+                        "next-page request preserves the spaced query and advances one page");
+                page = service.request(admin, next);
+                success(page, "server accepts its returned display-name pagination request");
+            }
+            check(false, "display-name target was not found within the bounded 16-page traversal");
+            return -1;
         }
 
         private void error(JsonObject result, String message) {
