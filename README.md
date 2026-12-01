@@ -2,7 +2,7 @@
 
 A permission-checked Minecraft **1.21.1 NeoForge** editor for discoverable recipe and loot sources, prepared for Cobblemon Unyielding. The initial overrides are empty. Existing datapacks, configs, player items and progression are preserved.
 
-**Current verification status: hosted verification in progress; the first compile failure is being corrected.** The isolated source push and free hosted verification are explicitly authorized. Execution results are recorded in the named evidence artifact. See [verification status](docs/verification-status.md).
+**Current verification status: hosted verification in progress; no fully verified test build is claimed yet.** The isolated source push and free hosted verification are explicitly authorized. Execution results are recorded in the named evidence artifact. See [verification status](docs/verification-status.md).
 
 ## Intended use
 

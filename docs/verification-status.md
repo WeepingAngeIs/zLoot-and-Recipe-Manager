@@ -1,12 +1,14 @@
 # Verification status — 2026-11-30
 
-Status: **authorized hosted verification in progress; first compilation failure under repair**.
+Status: **authorized hosted verification in progress**.
 
 The authorized target is `WeepingAngeIs/zLoot-and-Recipe-Manager`, on isolated branch `codex/loot-recipe-manager-20261130`. Its base commit is `5816347e9524b6d4a358ccd3b1819b4a90a39b82`.
 
 The user explicitly authorized the prepared public source push to the named isolated branch and execution of its free standard GitHub-hosted workflow on 2026-11-30. Earlier blocked transfer attempts produced no build or test evidence. Merging, default-branch changes, releases, paid runners, visibility changes and live/TEST installation remain excluded.
 
 The prepared tree was pushed to the isolated branch at `057a0d5e49668946f67e0d65d3608193f65a8ce4`. [The first hosted run](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46569335320) failed compilation because the loot-codec registry provider did not match the 1.21.1 API. It did not run Minecraft or capture screenshots. The next source revision repairs that API use and adds packaged-JAR runtime identity checks to every Minecraft stage. No passing test JAR is claimed at this checkpoint.
+
+[The second hosted run](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46570991695), at `d6cb212b653048d028407ea70016852e553d3081`, compiled production code but exposed missing Minecraft-provided JSON dependencies in the JUnit source set. Its runtime stages were skipped and it captured no screenshots. The test source set now receives the target's modding dependencies, and the compile stage checks both fixture source sets before running the unit suite.
 
 ## Work completed without executing project code
 

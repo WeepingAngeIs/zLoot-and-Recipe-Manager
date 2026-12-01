@@ -94,6 +94,7 @@ def verifyPackagedClientRuntime = packagedGuard('verifyPackagedClientRuntime',
 
 neoForge {
     version = '21.1.249'
+    addModdingDependenciesTo sourceSets.test
     addModdingDependenciesTo sourceSets.gametest
     addModdingDependenciesTo sourceSets.clientSmoke
     addModdingDependenciesTo sourceSets.packagedServerRuntime

@@ -28,7 +28,7 @@ jobs:
         id: compile
         run: |
           mkdir -p ci-run-logs
-          gradle --no-daemon build compileGametestJava compileClientSmokeJava 2>&1 | tee ci-run-logs/compile.log
+          gradle --no-daemon compileJava compileGametestJava compileClientSmokeJava build 2>&1 | tee ci-run-logs/compile.log
       - name: Actual server recipe and loot behavior
         id: gametest
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
