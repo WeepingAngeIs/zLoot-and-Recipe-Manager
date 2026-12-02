@@ -108,6 +108,7 @@ public final class DedicatedClientDriver {
         MC.disconnect(new TitleScreen());
     }
     private static void buildPlan(){
+        if(PHASE.startsWith("recovery-")){recoveryPlan();return;}
         if(PHASE.equals("stack")){stackPlan();return;}
         if(PHASE.equals("noaddon")){barePlan();return;}
         if(PHASE.equals("restart")){restartPlan();return;}
@@ -182,6 +183,90 @@ public final class DedicatedClientDriver {
         instant("Stack comparison preserved client inventory",()->check(initialInventory.equals(inventory()),"All stack transitions preserved the synthetic inventory"));
         instant("Graceful stack client departure",DedicatedClientDriver::disconnect);
         add("Stack client departed",()->{},()->MC.level==null&&MC.getConnection()==null);
+    }
+    private static void recoveryPlan(){
+        open();
+        if(PHASE.equals("recovery-interrupt")){
+            query("Only selected source is edited",request("entry","source",TABLE,"path",ENTRY),"entry");
+            action("Preview disable entry","preview",false);
+            capture("00-selective-disable-preview","Native reviewed disable of one exact table/pool/entry; unrelated sources stay outside scope");
+            apply(false);
+            query("Committed selective disable",request("entry","source",TABLE,"path",ENTRY),"entry");
+            instant("Selected source disabled before interruption",()->check(view().toString().contains("disabled by manager"),"Actual response confirms the selective disable was committed"));
+            capture("01-selectively-disabled-entry","Committed selected-source restriction before the later interrupted restoration");
+            query("Unrelated recipe still available",request("recipe","source",RECIPE),"recipe");
+            instant("Both unaffected client recipes before interruption",DedicatedClientDriver::recoveryRecipes);
+            capture("02-unrelated-recipe-preserved","Unrelated recipe remains loaded while only one loot entry is disabled");
+            control("recovery_verify_disabled",JsonObject::new);
+            query("Review restoration to interrupt",request("entry","source",TABLE,"path",ENTRY),"entry");
+            action("Preview restore original","preview",false);
+            capture("03-restoration-preview","Actual restoration preview before clicking Apply; no recipe edit");
+            control("recovery_arm",JsonObject::new);
+            add("Submit native restoration and reach prepared transaction",()->click("Apply reviewed change"),
+                    ()->Files.exists(path("prepared-boundary.json")));
+            instant("No success is reported for the held restoration",()->{
+                String mode=view().get("mode").getAsString();
+                check(Set.of("preview","pending").contains(mode),"Observed native screen has not reported commit success");
+                check(initialInventory.equals(inventory()),"Inventory unchanged at interrupted transaction boundary");
+            });
+            capture("04-interrupted-restore-screen","Original screen while a fixture listener holds the real restoration before commit; exact mode is recorded");
+            instant("Permit interruption after original capture",()->{
+                JsonObject d=metadata();d.addProperty("originalCaptureComplete",true);d.addProperty("successReported",false);
+                d.addProperty("observedViewMode",view().get("mode").getAsString());
+                d.add("capture",CAPTURES.get(CAPTURES.size()-1));write("interruption-ready.json",d);
+            });
+            add("Wait for intended connection loss",()->{},()->{
+                if(!Files.exists(path("forced-halt.json")))return false;
+                if(MC.level!=null||MC.getConnection()!=null)return false;
+                check(read("forced-halt.json").get("intentionalAbnormalExit").getAsBoolean(),"Disconnected after the explicitly recorded disposable process interruption");
+                check(MC.screen instanceof DisconnectedScreen,"Native client shows the lost dedicated connection");
+                return true;
+            });
+            capture("05-interrupted-connection-lost","Actual native disconnected screen after the disposable server halts without a graceful stop");
+        }else{
+            require(PHASE.equals("recovery-restart"),"Unknown recovery client phase");
+            query("Recovered selective restriction",request("entry","source",TABLE,"path",ENTRY),"entry");
+            instant("Recovered screen and recipes",()->{
+                check(view().toString().contains("disabled by manager"),"Fresh client receives the recovered selective disable");
+                recoveryRecipes();
+            });
+            capture("06-recovered-source-disabled","New server/client processes retain the pre-interruption selective restriction");
+            query("Recovered pool siblings",request("pool","source",TABLE,"pool","0"),"pool");
+            capture("07-recovered-same-pool","Actual pool view after recovery; related emerald entry remains available");
+            query("Other source of same item",request("entry","source",ID+":unrelated","path",ENTRY),"entry");
+            instant("Unrelated source remains original",()->check(view().toString().contains("original datapack behavior"),"Other source of the same item is not disabled by recovery"));
+            capture("08-unrelated-source-preserved","Unrelated table still provides the same item after recovery");
+            query("Recovered unrelated recipe",request("recipe","source",RECIPE),"recipe");
+            instant("Both unrelated recipes survived restart",DedicatedClientDriver::recoveryRecipes);
+            capture("09-unrelated-recipe-after-recovery","Unrelated recipe remains loaded in the fresh client after startup rollback");
+            control("recovery_verify_recovered",JsonObject::new);
+            query("Fresh restoration after recovery",request("entry","source",TABLE,"path",ENTRY),"entry");
+            action("Preview restore original","preview",false);
+            capture("10-restoration-retry-preview","New user-reviewed restoration after recovery; old in-flight request is not replayed");
+            apply(false);
+            query("Restoration retry committed",request("entry","source",TABLE,"path",ENTRY),"entry");
+            instant("Fresh restoration result and inventory",()->{
+                check(view().toString().contains("original datapack behavior"),"Fresh reviewed retry can commit after recovery");
+                recoveryRecipes();check(initialInventory.equals(inventory()),"Inventory unchanged during restoration retry");
+            });
+            capture("11-restoration-retry-applied","Actual server response after a fresh successful restoration following startup recovery");
+            control("recovery_verify_restored",JsonObject::new);
+            control("recovery_finish",JsonObject::new);
+            instant("Graceful recovered client departure",DedicatedClientDriver::disconnect);
+            add("Recovered client departed",()->{},()->MC.level==null&&MC.getConnection()==null);
+        }
+    }
+    private static void recoveryRecipes()throws Exception{
+        for(var tuple:List.of(List.of(net.minecraft.world.item.Items.ECHO_SHARD,net.minecraft.world.item.Items.DIAMOND),
+                List.of(net.minecraft.world.item.Items.IRON_INGOT,net.minecraft.world.item.Items.IRON_NUGGET))){
+            var ingredient=tuple.get(0);var expected=tuple.get(1);
+            var input=net.minecraft.world.item.crafting.CraftingInput.of(1,1,List.of(new net.minecraft.world.item.ItemStack(ingredient)));
+            var found=MC.getConnection().getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING,input,MC.level);
+            check(found.isPresent(),"Unrelated recipe is synchronized to the real client");
+            var result=found.orElseThrow().value().assemble(input,MC.level.registryAccess());
+            check(result.is(expected)&&result.getCount()==(expected==net.minecraft.world.item.Items.DIAMOND?1:9),"Unrelated client crafting output/count remain unchanged");
+        }
+        check(initialInventory.equals(inventory()),"Crafting verification does not grant or consume inventory items");
     }
     private static void stackState(String stage,int ordinal){
         String prefix=String.format(java.util.Locale.ROOT,"%02d",ordinal);
