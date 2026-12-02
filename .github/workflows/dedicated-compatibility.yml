@@ -1,0 +1,62 @@
+name: Dedicated compatibility and lifecycle
+on:
+  push:
+    branches: ['codex/loot-recipe-manager-20261130']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: loot-manager-dedicated-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  compatibility:
+    if: ${{ github.event_name != 'push' || contains(github.event.head_commit.message, '[compat-only]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Compile packaged candidate and new compatibility fixture only
+        id: compile
+        run: |
+          mkdir -p compatibility-logs
+          gradle --no-daemon jar compatibilityJar 2>&1 | tee compatibility-logs/compile.log
+      - name: Retrieve the existing green evidence without repeating it
+        id: prior
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: loot-recipe-manager-evidence-46576871027-attempt-1
+          run-id: 46576871027
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: prior-green-evidence/
+      - name: Real dedicated-server and rendered-client lifecycle
+        id: scenario
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' && steps.prior.outcome == 'success' }}
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+        run: python3 ci/run_dedicated_compatibility.py
+      - name: Consolidate original dedicated captures and previous green evidence
+        if: always()
+        env:
+          COMPAT_COMPILE_OUTCOME: ${{ steps.compile.outcome }}
+          COMPAT_SCENARIO_OUTCOME: ${{ steps.scenario.outcome }}
+        run: python3 ci/collect_compatibility_evidence.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loot-recipe-manager-dedicated-evidence-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: compatibility-evidence/
+          if-no-files-found: error
+          retention-days: 30

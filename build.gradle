@@ -16,6 +16,12 @@ sourceSets {
     clientSmoke {
         compileClasspath += sourceSets.main.output
     }
+    compatibility {
+        compileClasspath += sourceSets.main.output
+    }
+    compatibilityServerRuntime { java.setSrcDirs([]); resources.setSrcDirs([]) }
+    compatibilityClientRuntime { java.setSrcDirs([]); resources.setSrcDirs([]) }
+    compatibilityBareRuntime { java.setSrcDirs([]); resources.setSrcDirs([]) }
     packagedServerRuntime {
         java.setSrcDirs([])
         resources.setSrcDirs([])
@@ -30,14 +36,25 @@ configurations {
     gametestRuntimeOnly.extendsFrom runtimeOnly
     clientSmokeImplementation.extendsFrom implementation
     clientSmokeRuntimeOnly.extendsFrom runtimeOnly
+    compatibilityImplementation.extendsFrom implementation
+    compatibilityRuntimeOnly.extendsFrom runtimeOnly
 }
 
 // Verification runs deliberately contain archives only. In particular, neither
 // the main output nor a fixture's compiled/resource directories can shadow a JAR.
 sourceSets.packagedServerRuntime.runtimeClasspath = configurations.packagedServerRuntimeRuntimeClasspath
 sourceSets.packagedClientRuntime.runtimeClasspath = configurations.packagedClientRuntimeRuntimeClasspath
+sourceSets.compatibilityServerRuntime.runtimeClasspath = configurations.compatibilityServerRuntimeRuntimeClasspath
+sourceSets.compatibilityClientRuntime.runtimeClasspath = configurations.compatibilityClientRuntimeRuntimeClasspath
+sourceSets.compatibilityBareRuntime.runtimeClasspath = configurations.compatibilityBareRuntimeRuntimeClasspath
 
 def productionJar = tasks.named('jar', Jar)
+def compatibilityJar = tasks.register('compatibilityJar', Jar) {
+    archiveBaseName = 'Loot-and-Recipe-Manager-compatibility-fixture'
+    destinationDirectory = layout.buildDirectory.dir('test-fixtures')
+    from sourceSets.compatibility.output
+    dependsOn tasks.named('compatibilityClasses')
+}
 def gametestJar = tasks.register('gametestJar', Jar) {
     group = 'verification'
     description = 'Packages the separate hosted GameTest fixture mod.'
@@ -56,6 +73,9 @@ def clientSmokeJar = tasks.register('clientSmokeJar', Jar) {
 }
 
 dependencies {
+    compatibilityServerRuntimeRuntimeOnly files(productionJar.flatMap { it.archiveFile }, compatibilityJar.flatMap { it.archiveFile })
+    compatibilityClientRuntimeRuntimeOnly files(productionJar.flatMap { it.archiveFile }, compatibilityJar.flatMap { it.archiveFile })
+    compatibilityBareRuntimeRuntimeOnly files(compatibilityJar.flatMap { it.archiveFile })
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -91,6 +111,12 @@ def verifyPackagedServerRuntime = packagedGuard('verifyPackagedServerRuntime',
     sourceSets.packagedServerRuntime, [productionJar, gametestJar])
 def verifyPackagedClientRuntime = packagedGuard('verifyPackagedClientRuntime',
     sourceSets.packagedClientRuntime, [productionJar, gametestJar, clientSmokeJar])
+def verifyCompatibilityServer = packagedGuard('verifyCompatibilityServer',
+    sourceSets.compatibilityServerRuntime, [productionJar, compatibilityJar])
+def verifyCompatibilityClient = packagedGuard('verifyCompatibilityClient',
+    sourceSets.compatibilityClientRuntime, [productionJar, compatibilityJar])
+def verifyCompatibilityBare = packagedGuard('verifyCompatibilityBare',
+    sourceSets.compatibilityBareRuntime, [compatibilityJar])
 
 neoForge {
     version = '21.1.249'
@@ -99,12 +125,58 @@ neoForge {
     addModdingDependenciesTo sourceSets.clientSmoke
     addModdingDependenciesTo sourceSets.packagedServerRuntime
     addModdingDependenciesTo sourceSets.packagedClientRuntime
+    addModdingDependenciesTo sourceSets.compatibility
+    addModdingDependenciesTo sourceSets.compatibilityServerRuntime
+    addModdingDependenciesTo sourceSets.compatibilityClientRuntime
+    addModdingDependenciesTo sourceSets.compatibilityBareRuntime
     mods {
         loot_recipe_manager { sourceSet sourceSets.main }
         loot_recipe_manager_test { sourceSet sourceSets.gametest }
         loot_recipe_manager_smoke { sourceSet sourceSets.clientSmoke }
+        loot_recipe_manager_compat { sourceSet sourceSets.compatibility }
     }
     runs {
+        dedicatedCompatibilityServer {
+            server()
+            sourceSet = sourceSets.compatibilityServerRuntime
+            gameDirectory = file('run-dedicated-compatibility')
+            loadedMods = []
+            taskBefore verifyCompatibilityServer
+            programArgument '--nogui'
+            jvmArgument '-Xmx1024m'
+            systemProperty 'lrm.compat.kind', 'server'
+            systemProperty 'lrm.compat.phase', providers.environmentVariable('LRM_COMPAT_PHASE').orElse('first').get()
+            systemProperty 'lrm.compat.root', file('compat-coordination').absolutePath
+            systemProperties.put('lrm.compat.expectedJar', productionJar.flatMap { it.archiveFile }.map { it.asFile.absolutePath })
+            systemProperties.put('lrm.compat.expectedFixture', compatibilityJar.flatMap { it.archiveFile }.map { it.asFile.absolutePath })
+        }
+        dedicatedCompatibilityClient {
+            client()
+            sourceSet = sourceSets.compatibilityClientRuntime
+            gameDirectory = file('run-compatibility-client-' + providers.environmentVariable('LRM_COMPAT_PHASE').orElse('edit').get())
+            loadedMods = []
+            taskBefore verifyCompatibilityClient
+            jvmArgument '-Xmx1536m'
+            systemProperty 'lrm.compat.kind', 'addon-client'
+            systemProperty 'lrm.compat.phase', providers.environmentVariable('LRM_COMPAT_PHASE').orElse('edit').get()
+            systemProperty 'lrm.compat.root', file('compat-coordination').absolutePath
+            systemProperties.put('lrm.compat.expectedJar', productionJar.flatMap { it.archiveFile }.map { it.asFile.absolutePath })
+            systemProperties.put('lrm.compat.expectedFixture', compatibilityJar.flatMap { it.archiveFile }.map { it.asFile.absolutePath })
+            programArguments.addAll('--username', 'LRMCompatAdmin', '--width', '1280', '--height', '720')
+        }
+        dedicatedCompatibilityBareClient {
+            client()
+            sourceSet = sourceSets.compatibilityBareRuntime
+            gameDirectory = file('run-compatibility-client-noaddon')
+            loadedMods = []
+            taskBefore verifyCompatibilityBare
+            jvmArgument '-Xmx1536m'
+            systemProperty 'lrm.compat.kind', 'bare-client'
+            systemProperty 'lrm.compat.phase', 'noaddon'
+            systemProperty 'lrm.compat.root', file('compat-coordination').absolutePath
+            systemProperties.put('lrm.compat.expectedFixture', compatibilityJar.flatMap { it.archiveFile }.map { it.asFile.absolutePath })
+            programArguments.addAll('--username', 'LRMCompatBare', '--width', '1280', '--height', '720')
+        }
         client { client(); loadedMods = [mods.loot_recipe_manager] }
         server { server(); programArgument '--nogui'; loadedMods = [mods.loot_recipe_manager] }
         gameTestServer {

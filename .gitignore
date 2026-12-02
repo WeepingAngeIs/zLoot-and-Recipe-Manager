@@ -7,3 +7,7 @@ ci-artifacts/
 ci-evidence/
 ci-run-logs/
 prior-evidence/
+prior-green-evidence/
+compat-coordination/
+compatibility-logs/
+compatibility-evidence/

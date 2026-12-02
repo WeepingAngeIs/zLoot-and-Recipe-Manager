@@ -1,0 +1,355 @@
+package dev.anya.lootrecipe.compat;
+
+import com.google.gson.*;
+import java.lang.reflect.*;
+import java.net.InetSocketAddress;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.*;
+import net.minecraft.client.gui.screens.*;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.*;
+import static dev.anya.lootrecipe.compat.CompatFiles.*;
+
+/** Real dedicated connections. No ManagerService call or injected view exists in this client driver. */
+@EventBusSubscriber(modid=CompatFiles.ID,value=Dist.CLIENT)
+public final class DedicatedClientDriver {
+    @FunctionalInterface private interface Action {void run()throws Exception;}
+    @FunctionalInterface private interface Condition {boolean test()throws Exception;}
+    private record Step(String name,Action action,Condition done){}
+    private static final Minecraft MC=Minecraft.getInstance();
+    private static final List<Step> STEPS=new ArrayList<>();
+    private static final JsonArray CHECKS=new JsonArray(),CAPTURES=new JsonArray(),PLANNED=new JsonArray();
+    private static final List<String> SYSTEM_MESSAGES=new ArrayList<>();
+    private static final long STARTED=System.nanoTime();
+    private static int index=-1,controlNumber,requestCount,openCount,mouseClicks,receivedViews;
+    private static long stepStarted,nextAt;
+    private static boolean booted,connected,started,done,disconnectCalled,normalReconnected;
+    private static Object previousView,oldConnection;
+    private static UUID owner;
+    private static String initialInventory,originalBackup,controlId,applyMode,captureId,captureDescription;
+    private static int captureFrames;
+    private static volatile Throwable asynchronousFailure;
+    private static final AtomicBoolean CAPTURE_DONE=new AtomicBoolean();
+    private static Throwable terminalFailure;
+    private DedicatedClientDriver(){}
+    private static void check(boolean b,String s){require(b,s);CHECKS.add(s);}
+    private static void add(String name,Action a,Condition c){STEPS.add(new Step(name,a,c));}
+    private static void instant(String name,Action a){add(name,a,()->true);}
+
+    @SubscribeEvent public static void tick(ClientTickEvent.Post event){
+        if(done||!KIND.endsWith("client"))return;
+        try{
+            guard();
+            if(asynchronousFailure!=null){finish(new IllegalStateException("Native capture failed",asynchronousFailure));return;}
+            if(terminalFailure!=null){
+                if(CAPTURE_DONE.get()){recordCapture();finish(terminalFailure);}
+                return;
+            }
+            require(System.nanoTime()-STARTED<600_000_000_000L,"Client fixture exceeded ten minutes");
+            if(!booted){
+                if(MC.getOverlay()!=null)return;
+                if(MC.screen instanceof AccessibilityOnboardingScreen a){a.onClose();return;}
+                if(!(MC.screen instanceof TitleScreen))return;
+                MC.options.guiScale().set(2);MC.options.renderDistance().set(2);MC.options.bobView().set(false);MC.resizeDisplay();
+                connect();booted=true;stepStarted=System.nanoTime();return;
+            }
+            if(!connected){
+                require(System.nanoTime()-stepStarted<120_000_000_000L,"Dedicated connection did not reach play; screen="+screenName());
+                if(!joined())return;
+                verifyConnection();connected=true;initialInventory=inventory();owner=MC.player.getUUID();MC.setScreen(null);
+                buildPlan();index=0;nextAt=System.nanoTime()+300_000_000L;return;
+            }
+            if(index>=STEPS.size()){finish(null);return;}
+            if(System.nanoTime()<nextAt)return;
+            Step step=STEPS.get(index);
+            if(!started){stepStarted=System.nanoTime();step.action.run();started=true;}
+            require(System.nanoTime()-stepStarted<90_000_000_000L,"Timed out at "+step.name+"; screen="+screenName());
+            if(step.done.test()){
+                CHECKS.add("Completed: "+step.name);index++;started=false;nextAt=System.nanoTime()+300_000_000L;
+            }
+        }catch(Throwable e){failWithCapture(e);}
+    }
+    @SubscribeEvent public static void chat(ClientChatReceivedEvent event){
+        String s=event.getMessage().getString();
+        if(s.contains("Install Loot and Recipe Manager")||s.contains("Operator level 2"))SYSTEM_MESSAGES.add(s);
+    }
+    private static boolean joined(){return MC.player!=null&&MC.level!=null&&MC.getConnection()!=null&&MC.getOverlay()==null&&MC.player.tickCount>30;}
+    private static void verifyConnection(){
+        check(MC.getSingleplayerServer()==null,"No integrated server exists in this client process");
+        var remote=MC.getConnection().getConnection().getRemoteAddress();
+        check(remote instanceof InetSocketAddress&&((InetSocketAddress)remote).getAddress().isLoopbackAddress(),"Real loopback TCP connection to a separate dedicated-server process");
+        check(MC.getWindow().getGuiScaledWidth()==640&&MC.getWindow().getGuiScaledHeight()==360,"Native 1280x720 window at GUI scale 2");
+    }
+    private static void connect()throws Exception{
+        require(MC.level==null&&MC.getConnection()==null,"Connection must start from disconnected client");
+        String address="127.0.0.1:25568";
+        // Invoke the target's native ConnectScreen entry point, including its normal handshake.
+        Method method=Arrays.stream(ConnectScreen.class.getMethods()).filter(m->m.getName().equals("startConnecting")
+                &&Modifier.isStatic(m.getModifiers())&&m.getParameterCount()==6).findFirst().orElseThrow();
+        method.invoke(null,new TitleScreen(),MC,ServerAddress.parseString(address),
+                new ServerData("Disposable Loot Manager CI",address,ServerData.Type.OTHER),false,null);
+    }
+    private static void disconnect(){
+        oldConnection=MC.getConnection();disconnectCalled=true;
+        if(MC.level!=null)MC.level.disconnect();
+        MC.disconnect(new TitleScreen());
+    }
+    private static void buildPlan(){
+        if(PHASE.equals("noaddon")){barePlan();return;}
+        if(PHASE.equals("restart")){restartPlan();return;}
+        require(PHASE.equals("edit"),"Unknown client phase");
+        capture("00-dedicated-world","New disposable dedicated world, separate server JVM and actual TCP play connection");
+        open();
+        add("Search through native input and mouse",()->{
+            ((EditBox)field(MC.screen,"search")).setValue("minecraft:diamond");click("Search");
+        },()->response("search",false));
+        capture("01-dedicated-search","Actual native Search mouse callback and server response over TCP");
+        query("same-pool",request("pool","source",TABLE,"pool","0"),"pool");
+        capture("02-dedicated-pool","Authoritative same-pool diamond and emerald entries over the dedicated connection");
+        disableSource();
+        query("disabled-entry",request("entry","source",TABLE,"path",ENTRY),"entry");
+        capture("03-dedicated-source-disabled","Selected source disabled through actual preview/apply mouse callbacks");
+        query("recipe",request("recipe","source",RECIPE),"recipe");
+        action("Preview disable recipe","preview",false);
+        apply(false);
+        query("disabled-recipe",request("recipe","source",RECIPE),"recipe");
+        instant("Client recipe removed",()->check(!recipePresent(),"Client recipe synchronization removed disabled recipe"));
+        capture("04-dedicated-recipe-disabled","Server recipe disable reflected in the real client's synchronized recipe manager");
+        control("verify_disabled",()->{JsonObject c=new JsonObject();c.addProperty("backup",originalBackup);return c;});
+        instant("Disconnect normally",DedicatedClientDriver::disconnect);
+        add("Wait for disconnected state",()->{},()->disconnectCalled&&MC.level==null&&MC.getConnection()==null);
+        add("Reconnect via native ConnectScreen",DedicatedClientDriver::connect,()->{
+            if(!joined())return false;
+            check(oldConnection!=MC.getConnection(),"Normal reconnect created a new client connection");
+            check(owner.equals(MC.player.getUUID()),"Normal reconnect retained the synthetic owner");
+            check(initialInventory.equals(inventory()),"Client inventory unchanged after normal reconnect");
+            normalReconnected=true;MC.setScreen(null);return true;
+        });
+        open();
+        query("reconnected-entry",request("entry","source",TABLE,"path",ENTRY),"entry");
+        instant("Disabled entry remains visible",()->check(view().toString().contains("disabled by manager"),"Authoritative disabled source visible after normal reconnect"));
+        capture("05-normal-reconnect-entry","Persisted selected-source restriction after normal TCP disconnect and reconnect");
+        query("reconnected-recipe",request("recipe","source",RECIPE),"recipe");
+        instant("Reconnected client recipe absent",()->check(!recipePresent(),"Reconnected client received disabled recipe state"));
+        capture("06-normal-reconnect-recipe","Recipe restriction synchronized on normal dedicated-server reconnect");
+        control("verify_disabled",JsonObject::new);
+        control("revoke_admin",JsonObject::new);
+        add("Non-op request denied over TCP",()->send(request("search","query","diamond")),()->{
+            if(isManagerScreen())return false;
+            check(MC.level!=null&&MC.getConnection()!=null,"Permission denial keeps the ordinary player connected");
+            MC.setScreen(new ChatScreen(""));return true;
+        });
+        capture("07-dedicated-permission-denied","Real connected non-op cannot retain the admin screen");
+        control("restore_admin",JsonObject::new);
+        open();
+        concurrent("external-first","1","08-external-reload-settled");
+        disableSource();
+        concurrent("manager-first","2","09-manager-reload-settled");
+        disableSource();
+        control("verify_disabled",JsonObject::new);
+        control("finish_phase",JsonObject::new);
+        instant("Leave rules for a new server process",()->check(initialInventory.equals(inventory()),"No client inventory change during edit/reconnect/reload cases"));
+        instant("Graceful client departure",DedicatedClientDriver::disconnect);
+        add("Departed",()->{},()->MC.level==null&&MC.getConnection()==null);
+    }
+    private static void restartPlan(){
+        instant("New process retains recipe restriction",()->{
+            check(!recipePresent(),"Fresh client JVM receives disabled recipe after full dedicated-server restart");
+            originalBackup=read("original-backup.json").get("backup").getAsString();
+        });
+        open();query("restart-entry",request("entry","source",TABLE,"path",ENTRY),"entry");
+        instant("Restart source state",()->check(view().toString().contains("disabled by manager"),"New server process loads selected-source override"));
+        capture("10-process-restart-entry","Fresh client and dedicated-server JVMs preserve the source restriction");
+        query("restart-recipe",request("recipe","source",RECIPE),"recipe");
+        capture("11-process-restart-recipe","Fresh client recipe manager receives the persisted restriction from the restarted dedicated server");
+        control("verify_disabled",JsonObject::new);
+        add("Request original rollback preview",()->send(request("preview_rollback","backup",originalBackup)),()->response("preview",false));
+        capture("12-process-rollback-preview","Original backup reviewed over TCP after a complete process restart");
+        apply(false);
+        query("restored-recipe",request("recipe","source",RECIPE),"recipe");
+        instant("Recipe synchronized after rollback",()->check(recipePresent(),"Recipe restored on the real client after rollback"));
+        capture("13-process-rollback-restored","Recipe restored after validated rollback on the restarted dedicated server");
+        control("verify_restored",JsonObject::new);
+        control("finish_phase",JsonObject::new);
+        instant("Restart inventory preserved",()->check(initialInventory.equals(inventory()),"Fresh client inventory unchanged during rollback"));
+        instant("Graceful restarted client departure",DedicatedClientDriver::disconnect);
+        add("Restart client departed",()->{},()->MC.level==null&&MC.getConnection()==null);
+    }
+    private static void barePlan(){
+        instant("Optional addon absent",()->{
+            check(!net.neoforged.fml.ModList.get().isLoaded("loot_recipe_manager"),"Actual client joined with the manager mod absent");
+            check(!recipePresent(),"No-addon client still receives the server's disabled recipe set");
+        });
+        capture("14-no-addon-connected","Real NeoForge client without the manager JAR joins the dedicated server");
+        control("verify_disabled",JsonObject::new);
+        control("grant_bare",JsonObject::new);
+        add("Use admin command without addon",()->MC.getConnection().sendCommand("lootmanager"),
+                ()->SYSTEM_MESSAGES.stream().anyMatch(s->s.contains("Install Loot and Recipe Manager")));
+        instant("Show actual server fallback message",()->{
+            check(!isManagerScreen(),"No addon client has no editor screen");
+            MC.setScreen(new ChatScreen(""));
+        });
+        capture("15-no-addon-admin-message","Actual server response explains the missing optional client UI; server rules remain active");
+        control("revoke_bare",JsonObject::new);
+        instant("No-addon inventory unchanged",()->check(initialInventory.equals(inventory()),"No inventory change in optional-client control"));
+        instant("No-addon graceful departure",DedicatedClientDriver::disconnect);
+        add("No-addon departed",()->{},()->MC.level==null&&MC.getConnection()==null);
+    }
+    @FunctionalInterface private interface Data {JsonObject get()throws Exception;}
+    private static void control(String op,Data extras){
+        add("Fixture observation/control: "+op,()->{
+            controlId=PHASE+"-"+(++controlNumber);JsonObject d=extras.get();
+            d.addProperty("id",controlId);d.addProperty("operation",op);write("request-"+controlId+".json",d);
+        },()->{
+            if(!Files.exists(path("response-"+controlId+".json")))return false;
+            JsonObject d=read("response-"+controlId+".json");
+            require(d.get("ok").getAsBoolean(),"Dedicated observation failed: "+d);return true;
+        });
+    }
+    private static void concurrent(String order,String weight,String capture){
+        query("concurrent-entry",request("entry","source",TABLE,"path",ENTRY),"entry");
+        add("Prepare actual concurrent weight preview",()->{
+            ((EditBox)field(MC.screen,"weight")).setValue(weight);click("Preview weight");
+        },()->response("preview",false));
+        control(order.equals("external-first")?"arm_external_first":"arm_manager_first",JsonObject::new);
+        if(order.equals("external-first"))add("Wait for external reload preparation",()->{},()->Files.exists(path("reload-held-external-first.json")));
+        apply(true);
+        control("concurrency_finish",()->{JsonObject d=new JsonObject();d.addProperty("mode",applyMode);return d;});
+        query("settled-concurrent-entry",request("entry","source",TABLE,"path",ENTRY),"entry");
+        capture(capture,"Authoritative editor state after both actual reload requests settled: "+order);
+    }
+    private static void disableSource(){
+        AtomicBoolean skip=new AtomicBoolean();
+        query("inspect-source-before-disable",request("entry","source",TABLE,"path",ENTRY),"entry");
+        instant("Inspect current disable state",()->skip.set(view().toString().contains("disabled by manager")));
+        add("Preview source disable",()->{if(!skip.get())click("Preview disable entry");},()->skip.get()||response("preview",false));
+        add("Apply source disable",()->{if(!skip.get())click("Apply reviewed change");},()->{
+            if(skip.get())return true;
+            if(!response("result",false))return false;rememberBackup();return true;
+        });
+    }
+    private static void apply(boolean allowError){
+        add("Apply reviewed server change",()->click("Apply reviewed change"),()->{
+            if(!response("result",allowError))return false;
+            applyMode=view().get("mode").getAsString();
+            if(applyMode.equals("result"))rememberBackup();return true;
+        });
+    }
+    private static void rememberBackup()throws Exception{
+        if(originalBackup!=null)return;
+        for(JsonElement line:view().getAsJsonArray("lines")){
+            String s=line.getAsString();if(s.startsWith("Saved backup: "))originalBackup=s.substring("Saved backup: ".length());
+        }
+        require(originalBackup!=null&&originalBackup.matches("[0-9a-f-]{36}"),"Applied server view omitted its original backup id");
+    }
+    private static void open(){
+        add("Open real operator command",()->{previousView=currentView();MC.getConnection().sendCommand("lootmanager");openCount++;},()->response("search",false));
+    }
+    private static void query(String name,JsonObject request,String mode){add(name,()->send(request),()->response(mode,false));}
+    private static void action(String name,String mode,boolean allowError){add(name,()->click(name),()->response(mode,allowError));}
+    private static JsonObject request(String action,String...pairs){
+        JsonObject d=new JsonObject();d.addProperty("action",action);
+        for(int i=0;i<pairs.length;i+=2){if(pairs[i].equals("pool"))d.addProperty(pairs[i],Integer.parseInt(pairs[i+1]));else d.addProperty(pairs[i],pairs[i+1]);}return d;
+    }
+    private static void send(JsonObject request)throws Exception{
+        previousView=currentView();require(MC.getSingleplayerServer()==null,"No direct integrated bridge allowed");
+        Class.forName("dev.anya.lootrecipe.net.ManagerNetwork").getMethod("sendRequest",JsonObject.class).invoke(null,request);
+        requestCount++;
+    }
+    private static void click(String label)throws Exception{
+        require(isManagerScreen(),"Native manager screen missing before mouse action");
+        previousView=currentView();
+        MC.screen.mouseScrolled(MC.screen.width/2.0,MC.screen.height/2.0,0,10000);
+        Button target=null;
+        for(var child:MC.screen.children())if(child instanceof Button b&&b.getMessage().getString().equals(label)){target=b;break;}
+        require(target!=null,"Native button missing: "+label);
+        for(int n=0;n<100&&(!target.visible||!target.active);n++)MC.screen.mouseScrolled(MC.screen.width/2.0,MC.screen.height/2.0,0,-2);
+        require(target.visible&&target.active,"Native button unavailable: "+label);
+        double x=target.getX()+target.getWidth()/2.0,y=target.getY()+target.getHeight()/2.0;
+        check(MC.screen.mouseClicked(x,y,0),"Native mouse hit accepted: "+label);
+        MC.screen.mouseReleased(x,y,0);mouseClicks++;
+    }
+    private static boolean response(String expected,boolean allowError)throws Exception{
+        JsonObject d=currentView();if(d==null||d==previousView)return false;
+        String mode=d.get("mode").getAsString();
+        if(mode.equals("pending")||mode.equals("refresh"))return false;
+        require(!mode.equals("rate_limit"),"Driver exceeded production request rate limit");
+        if(mode.equals("error")||d.has("error")){require(allowError,"Actual server rejected request: "+d);receivedViews++;return true;}
+        if(!mode.equals(expected))return false;
+        receivedViews++;return true;
+    }
+    private static boolean isManagerScreen(){return MC.screen!=null&&MC.screen.getClass().getName().equals("dev.anya.lootrecipe.client.ManagerScreen");}
+    private static JsonObject currentView()throws Exception{return isManagerScreen()?(JsonObject)field(MC.screen,"view"):null;}
+    private static JsonObject view()throws Exception{JsonObject d=currentView();require(d!=null,"Authoritative view missing");return d;}
+    private static Object field(Object obj,String name)throws Exception{Field f=obj.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(obj);}
+    private static String screenName(){return MC.screen==null?"null":MC.screen.getClass().getName();}
+    private static boolean recipePresent(){return MC.getConnection().getRecipeManager().byKey(ResourceLocation.parse(RECIPE)).isPresent();}
+    private static String inventory()throws Exception{return hash(MC.player.getInventory().save(new ListTag()).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+    private static void capture(String id,String description){
+        PLANNED.add(id);
+        add("Original capture: "+id,()->beginCapture(id,description),()->{
+            if(!CAPTURE_DONE.get())return false;recordCapture();return true;
+        });
+    }
+    private static void beginCapture(String id,String description){
+        captureId=id;captureDescription=description;captureFrames=0;CAPTURE_DONE.set(false);
+    }
+    @SubscribeEvent public static void render(RenderFrameEvent.Post event){
+        if(done||captureId==null||CAPTURE_DONE.get()||captureFrames<0)return;
+        try{
+            if(MC.getOverlay()!=null)return;
+            if(++captureFrames<20)return;
+            Path p=MC.gameDirectory.toPath().resolve("screenshots").resolve(captureId+".png");
+            Files.createDirectories(p.getParent());require(!Files.exists(p),"Refusing to overwrite original capture");
+            captureFrames=-1;
+            Screenshot.grab(MC.gameDirectory,captureId+".png",MC.getMainRenderTarget(),message->{
+                try{require(Files.size(p)>8,"Empty native capture");CAPTURE_DONE.set(true);}catch(Throwable e){asynchronousFailure=e;}
+            });
+        }catch(Throwable e){asynchronousFailure=e;}
+    }
+    private static void recordCapture()throws Exception{
+        Path p=MC.gameDirectory.toPath().resolve("screenshots").resolve(captureId+".png");
+        JsonObject d=metadata();d.addProperty("scenarioId",captureId);d.addProperty("description",captureDescription);
+        d.addProperty("screenshot",captureId+".png");d.addProperty("sha256",hash(Files.readAllBytes(p)));d.addProperty("bytes",Files.size(p));
+        d.addProperty("scope","Original native Minecraft client connected to a separate disposable dedicated server over loopback TCP");
+        d.addProperty("integratedServer",MC.getSingleplayerServer()!=null);d.addProperty("normalReconnectCompleted",normalReconnected);
+        d.addProperty("guiWidth",MC.getWindow().getGuiScaledWidth());d.addProperty("guiHeight",MC.getWindow().getGuiScaledHeight());
+        JsonObject v=currentView();if(v!=null){d.add("serverRevision",v.get("version"));d.add("viewMode",v.get("mode"));d.addProperty("viewSha256",hash(v.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));}
+        CAPTURES.add(d);writePartial(false,null);captureId=null;
+    }
+    private static void writePartial(boolean passed,Throwable failure)throws Exception{
+        JsonObject d=metadata();d.addProperty("passed",passed);d.addProperty("complete",passed);
+        d.addProperty("addonPresent",!KIND.equals("bare-client"));d.addProperty("normalReconnectCompleted",normalReconnected);
+        d.addProperty("directServerBridgeUsed",false);d.addProperty("viewInjectionUsed",false);
+        d.addProperty("directPayloadRequests",requestCount);d.addProperty("operatorOpenCommands",openCount);
+        d.addProperty("nativeScreenMouseHits",mouseClicks);d.addProperty("observedViewResponses",receivedViews);
+        d.add("checks",CHECKS);d.add("plannedCaptures",PLANNED);d.add("captures",CAPTURES);d.add("selectedSystemMessages",GSON.toJsonTree(SYSTEM_MESSAGES));
+        d.addProperty("scope","Separate dedicated-server/client JVMs; original synthetic public fixture only, no live pack data");
+        if(failure!=null){d.addProperty("failure",failure.toString());d.addProperty("failedStep",index>=0&&index<STEPS.size()?STEPS.get(index).name:"boot");}
+        write("client-"+PHASE+".json",d);
+    }
+    private static void failWithCapture(Throwable e){
+        if(done||terminalFailure!=null)return;terminalFailure=e;
+        System.err.println("LRM_DEDICATED_CLIENT_FAILURE "+PHASE+" "+e);
+        try{writePartial(false,e);}catch(Exception ignored){}
+        if(MC.level!=null&&MC.getOverlay()==null){beginCapture("failure-"+PHASE,"Original screen at failure; this is partial diagnostic evidence");}
+        else finish(e);
+    }
+    private static void finish(Throwable failure){
+        if(done)return;
+        try{writePartial(failure==null,failure);}catch(Exception e){failure=e;}
+        done=true;
+        System.out.println("LRM_DEDICATED_CLIENT_"+(failure==null?"PASS":"FAIL")+" phase="+PHASE+" captures="+CAPTURES.size());
+        System.exit(failure==null?0:1);
+    }
+}

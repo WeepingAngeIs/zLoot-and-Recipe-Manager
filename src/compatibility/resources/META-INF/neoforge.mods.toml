@@ -1,0 +1,10 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+[[mods]]
+modId="loot_recipe_manager_compat"
+version="1.0.0"
+displayName="Loot Manager disposable compatibility fixture"
+description='''Original hosted-only automation and vanilla-item test data. No production dependency is required on the optional-client control.'''
+[[mixins]]
+config="loot_recipe_manager_compat.mixins.json"
