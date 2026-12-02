@@ -10,10 +10,15 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.*;
 import net.minecraft.client.gui.screens.*;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -30,6 +35,7 @@ public final class DedicatedClientDriver {
     private static final List<Step> STEPS=new ArrayList<>();
     private static final JsonArray CHECKS=new JsonArray(),CAPTURES=new JsonArray(),PLANNED=new JsonArray();
     private static final JsonArray STACK_STATES=new JsonArray();
+    private static final JsonArray CRAFT_STATES=new JsonArray(),CONTAINER_CLICKS=new JsonArray();
     private static final List<String> SYSTEM_MESSAGES=new ArrayList<>();
     private static final long STARTED=System.nanoTime();
     private static int index=-1,controlNumber,requestCount,openCount,mouseClicks,receivedViews;
@@ -109,6 +115,7 @@ public final class DedicatedClientDriver {
         MC.disconnect(new TitleScreen());
     }
     private static void buildPlan(){
+        if(PHASE.equals("crafting")){craftingPlan();return;}
         if(PHASE.equals("panel")){panelPlan();return;}
         if(PHASE.startsWith("recovery-")){recoveryPlan();return;}
         if(PHASE.equals("stack")){stackPlan();return;}
@@ -169,6 +176,119 @@ public final class DedicatedClientDriver {
         instant("Graceful client departure",DedicatedClientDriver::disconnect);
         add("Departed",()->{},()->MC.level==null&&MC.getConnection()==null);
     }
+    private static void craftingPlan(){
+        control("craft_prepare",JsonObject::new);
+        add("Receive one explicit synthetic Survival inventory setup",()->{
+            MC.getTutorial().setStep(net.minecraft.client.tutorial.TutorialSteps.NONE);
+            MC.getToasts().clear();
+        },()->MC.gameMode!=null&&!MC.gameMode.hasInfiniteItems()
+                &&MC.player.getInventory().getItem(0).is(Items.ECHO_SHARD)&&MC.player.getInventory().getItem(0).getCount()==2
+                &&MC.player.getInventory().getItem(1).is(Items.IRON_INGOT)&&MC.player.getInventory().getItem(1).getCount()==3);
+        craftingRound("baseline",true,0);
+        open();query("Requested ordinary synthetic recipe",request("recipe","source",RECIPE),"recipe");
+        action("Preview disable recipe","preview",false);apply(false);
+        instant("Close editor after authoritative recipe disable",()->click("Close"));
+        add("Receive disabled client recipe generation",()->{},()->!recipePresent()&&MC.screen==null);
+        craftObserve("recipe-disabled");
+        craftingRound("disabled",false,3);
+        open();action("Backups / rollback","backups",false);
+        add("Choose original recipe backup with native mouse",()->clickRow(originalBackup+".json"),()->response("preview",false));
+        apply(false);instant("Close editor after recipe rollback",()->click("Close"));
+        add("Receive restored client recipe generation",()->{},()->recipePresent()&&MC.screen==null);
+        craftObserve("recipe-restored");
+        craftingRound("restored",true,6);
+        control("craft_finish",JsonObject::new);
+        instant("Graceful crafting client departure",DedicatedClientDriver::disconnect);
+        add("Crafting client departed",()->{},()->MC.level==null&&MC.getConnection()==null);
+    }
+    private static void craftingRound(String stage,boolean available,int first){
+        add("Open actual vanilla Survival inventory: "+stage,()->{
+            require(MC.screen==null&&MC.player.containerMenu==MC.player.inventoryMenu,"A previous menu is still open");
+            MC.setScreen(new InventoryScreen(MC.player));
+        },()->MC.screen instanceof InventoryScreen);
+        craftPlace(stage+" selected",36,Items.ECHO_SHARD,available?Items.DIAMOND:null,available?1:0);
+        craftObserve(stage+"-selected-grid");
+        capture(String.format("%02d-%s-selected-grid",first,stage),"Actual Survival crafting grid before taking selected output: "+stage);
+        if(available){
+            craftTake(stage+" selected",38,Items.DIAMOND,1);
+            craftObserve(stage+"-selected-taken");
+            capture(String.format("%02d-%s-selected-taken",first+1,stage),"Native result-slot take consumed one echo shard and placed one diamond in inventory: "+stage);
+        }else{
+            add("Native attempt to take disabled recipe output",()->containerClick(0,0),()->MC.player.inventoryMenu.getCarried().isEmpty());
+            craftObserve("disabled-selected-click");
+            capture("04-disabled-selected-click","Native empty-result click gives no diamond and consumes no echo shard while the server disables the recipe");
+            add("Recover unused disabled-recipe ingredient",()->containerClick(1,0),()->MC.player.inventoryMenu.getCarried().is(Items.ECHO_SHARD));
+            add("Return unchanged ingredient to inventory",()->containerClick(36,0),()->MC.player.inventoryMenu.getCarried().isEmpty());
+            craftObserve("disabled-selected-returned");
+        }
+        craftPlace(stage+" unrelated control",37,Items.IRON_INGOT,Items.IRON_NUGGET,9);
+        craftObserve(stage+"-control-grid");
+        capture(String.format("%02d-%s-control-grid",first+2,stage),"Unrelated vanilla iron-ingot recipe still offers nine nuggets through the native grid: "+stage);
+        craftTake(stage+" unrelated control",39,Items.IRON_NUGGET,9);
+        craftObserve(stage+"-control-taken");
+        add("Native Escape closes empty crafting grid: "+stage,()->{
+            require(MC.player.inventoryMenu.getCarried().isEmpty()&&MC.player.inventoryMenu.getSlot(1).getItem().isEmpty(),"Never close while holding fixture ingredients");
+            check(MC.screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE,0,0),"Native inventory Escape accepted: "+stage);
+        },()->MC.screen==null);
+    }
+    private static void craftPlace(String label,int inventorySlot,net.minecraft.world.item.Item ingredient,net.minecraft.world.item.Item output,int count){
+        add("Pick ingredient with native mouse: "+label,()->containerClick(inventorySlot,0),()->MC.player.inventoryMenu.getCarried().is(ingredient));
+        add("Place exactly one ingredient with native right click: "+label,()->containerClick(1,1),()->{
+            var input=MC.player.inventoryMenu.getSlot(1).getItem();return input.is(ingredient)&&input.getCount()==1;
+        });
+        add("Return surplus ingredients through native inventory slot: "+label,()->{
+            if(!MC.player.inventoryMenu.getCarried().isEmpty())containerClick(inventorySlot,0);
+        },()->MC.player.inventoryMenu.getCarried().isEmpty());
+        add("Await real recipe result slot: "+label,()->{},()->{
+            var result=MC.player.inventoryMenu.getSlot(0).getItem();
+            return output==null?result.isEmpty():result.is(output)&&result.getCount()==count;
+        });
+    }
+    private static void craftTake(String label,int destination,net.minecraft.world.item.Item output,int count){
+        add("Take actual result slot with native mouse: "+label,()->containerClick(0,0),()->{
+            var carried=MC.player.inventoryMenu.getCarried();return carried.is(output)&&carried.getCount()==count&&MC.player.inventoryMenu.getSlot(1).getItem().isEmpty();
+        });
+        add("Place crafted output in inventory through native mouse: "+label,()->containerClick(destination,0),()->MC.player.inventoryMenu.getCarried().isEmpty());
+    }
+    private static void containerClick(int slotId,int button)throws Exception{
+        require(MC.screen instanceof InventoryScreen&&!MC.gameMode.hasInfiniteItems(),"Native Survival inventory screen required");
+        var screen=(AbstractContainerScreen<?>)MC.screen;var menu=screen.getMenu();
+        require(menu==MC.player.inventoryMenu,"Unexpected container menu");
+        var slot=menu.getSlot(slotId);
+        var left=AbstractContainerScreen.class.getDeclaredField("leftPos");left.setAccessible(true);
+        var top=AbstractContainerScreen.class.getDeclaredField("topPos");top.setAccessible(true);
+        double x=left.getInt(screen)+slot.x+8,y=top.getInt(screen)+slot.y+8;
+        boolean accepted=screen.mouseClicked(x,y,button);screen.mouseReleased(x,y,button);
+        check(accepted,"Native vanilla inventory mouse callback accepted: slot "+slotId+", button "+button);
+        JsonObject trace=metadata();trace.addProperty("slot",slotId);trace.addProperty("button",button);
+        trace.addProperty("x",x);trace.addProperty("y",y);trace.addProperty("accepted",accepted);
+        trace.addProperty("screenClass",screen.getClass().getName());CONTAINER_CLICKS.add(trace);
+    }
+    private static void craftObserve(String stage){
+        control("craft_observe",()->{JsonObject d=new JsonObject();d.addProperty("stage",stage);return d;});
+        instant("Match native client and dedicated-server crafting state: "+stage,()->{
+            JsonObject actual=craftingState(),server=read("response-"+controlId+".json").getAsJsonObject("state");
+            for(String key:List.of("ownedCounts","grid","carried","result","inventorySha256","recipeLoaded","otherRecipeIdsSha256"))
+                check(actual.get(key).equals(server.get(key)),"Client/server agreement "+stage+": "+key);
+            JsonObject row=metadata();row.addProperty("stage",stage);row.add("state",actual);CRAFT_STATES.add(row);
+        });
+    }
+    private static JsonObject craftingState()throws Exception{
+        JsonObject d=new JsonObject();Map<String,Integer> counts=new TreeMap<>();
+        for(String item:List.of("echo_shard","iron_ingot","diamond","iron_nugget"))counts.put("minecraft:"+item,0);
+        for(int i=0;i<MC.player.getInventory().getContainerSize();i++)craftCount(counts,MC.player.getInventory().getItem(i));
+        JsonArray grid=new JsonArray();for(int i=1;i<=4;i++){var s=MC.player.inventoryMenu.getSlot(i).getItem();grid.add(craftStack(s));craftCount(counts,s);}
+        craftCount(counts,MC.player.inventoryMenu.getCarried());d.add("ownedCounts",GSON.toJsonTree(counts));d.add("grid",grid);
+        d.add("carried",craftStack(MC.player.inventoryMenu.getCarried()));d.add("result",craftStack(MC.player.inventoryMenu.getSlot(0).getItem()));
+        d.addProperty("inventorySha256",inventory());d.addProperty("recipeLoaded",recipePresent());
+        Set<String> ids=new TreeSet<>();MC.getConnection().getRecipeManager().getRecipes().forEach(r->{if(!r.id().toString().equals(RECIPE))ids.add(r.id().toString());});
+        d.addProperty("otherRecipeIdsSha256",dev.anya.lootrecipe.core.RuleEngine.hash(GSON.toJsonTree(ids)));return d;
+    }
+    private static void craftCount(Map<String,Integer> counts,ItemStack s){
+        if(s.isEmpty())return;String id=BuiltInRegistries.ITEM.getKey(s.getItem()).toString();
+        require(counts.containsKey(id),"Unexpected item in native fixture inventory");counts.merge(id,s.getCount(),Integer::sum);
+    }
+    private static JsonObject craftStack(ItemStack s){JsonObject d=new JsonObject();d.addProperty("item",s.isEmpty()?"minecraft:air":BuiltInRegistries.ITEM.getKey(s.getItem()).toString());d.addProperty("count",s.getCount());return d;}
     private static void stackPlan(){
         open();
         stackState("upper-wins",0);
@@ -630,6 +750,7 @@ public final class DedicatedClientDriver {
         d.addProperty("guiWidth",MC.getWindow().getGuiScaledWidth());d.addProperty("guiHeight",MC.getWindow().getGuiScaledHeight());
         JsonObject v=currentView();if(v!=null){d.add("serverRevision",v.get("version"));d.add("viewMode",v.get("mode"));d.addProperty("viewSha256",hash(v.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));}
         if(PHASE.equals("panel")&&terminalFailure==null)d.add("nativePanelProof",PanelVisualProbe.inspect(p,MC.screen));
+        if(PHASE.equals("crafting")&&terminalFailure==null)d.add("nativeCraftingState",craftingState());
         CAPTURES.add(d);writePartial(false,null);captureId=null;
     }
     private static void writePartial(boolean passed,Throwable failure)throws Exception{
@@ -639,6 +760,7 @@ public final class DedicatedClientDriver {
         d.addProperty("directPayloadRequests",requestCount);d.addProperty("operatorOpenCommands",openCount);
         d.addProperty("nativeScreenMouseHits",mouseClicks);d.addProperty("observedViewResponses",receivedViews);
         if(PHASE.equals("panel"))d.addProperty("compactOnly",compactPanelOnly());
+        if(PHASE.equals("crafting")){d.add("craftingStates",CRAFT_STATES);d.add("nativeContainerClicks",CONTAINER_CLICKS);d.addProperty("nativeContainerMouseHits",CONTAINER_CLICKS.size());}
         d.add("checks",CHECKS);d.add("plannedCaptures",PLANNED);d.add("captures",CAPTURES);d.add("selectedSystemMessages",GSON.toJsonTree(SYSTEM_MESSAGES));
         d.addProperty("scope","Separate dedicated-server/client JVMs; original synthetic public fixture only, no live pack data");
         if(failure!=null){d.addProperty("failure",failure.toString());d.addProperty("failedStep",index>=0&&index<STEPS.size()?STEPS.get(index).name:"boot");}

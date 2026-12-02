@@ -16,3 +16,6 @@ stack-evidence/
 recovery-evidence/
 panel-evidence/
 normal-panel-evidence/
+prior-panel-evidence/
+crafting-evidence/
+ci/__pycache__/

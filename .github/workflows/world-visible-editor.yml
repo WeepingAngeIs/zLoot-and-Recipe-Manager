@@ -3,6 +3,12 @@ on:
   push:
     branches: ['codex/loot-recipe-manager-20261130']
   workflow_dispatch:
+    inputs:
+      scenario:
+        description: Narrow fixture to run; completed cases must be reused
+        type: choice
+        default: compact
+        options: [compact, native-crafting]
 permissions:
   contents: read
   actions: read
@@ -11,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   panel:
-    if: ${{ github.event_name != 'push' || contains(github.event.head_commit.message, '[panel-only]') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.scenario == 'compact') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[panel-only]') && !contains(github.event.head_commit.message, '[crafting-only]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     defaults:
@@ -58,5 +64,58 @@ jobs:
         with:
           name: loot-recipe-manager-panel-evidence-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: panel-evidence/
+          if-no-files-found: error
+          retention-days: 30
+  native-crafting:
+    name: Native Survival crafting on exact beta.3
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.scenario == 'native-crafting') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[crafting-only]')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Compile packaged candidate and native crafting fixture
+        id: compile
+        run: |
+          mkdir -p compatibility-logs
+          python3 -m py_compile ci/run_native_crafting.py ci/collect_crafting_evidence.py
+          gradle --no-daemon jar compatibilityJar 2>&1 | tee compatibility-logs/compile.log
+      - name: Reuse accepted exact beta.3 visual and rollback evidence
+        id: prior
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: loot-recipe-manager-panel-evidence-46946564969-attempt-1
+          run-id: 46946564969
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: prior-panel-evidence/
+      - name: Native crafting before disable, while disabled and after rollback
+        id: scenario
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' && steps.prior.outcome == 'success' }}
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+        run: python3 ci/run_native_crafting.py
+      - name: Consolidate original native crafting captures and reused evidence
+        if: always()
+        env:
+          CRAFT_COMPILE_OUTCOME: ${{ steps.compile.outcome }}
+          CRAFT_PRIOR_OUTCOME: ${{ steps.prior.outcome }}
+          CRAFT_SCENARIO_OUTCOME: ${{ steps.scenario.outcome }}
+        run: python3 ci/collect_crafting_evidence.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loot-recipe-manager-crafting-evidence-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: crafting-evidence/
           if-no-files-found: error
           retention-days: 30
