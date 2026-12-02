@@ -195,7 +195,10 @@ public final class DedicatedClientDriver {
             MC.player.setYRot(0);MC.player.yRotO=0;MC.player.setXRot(10);MC.player.xRotO=10;
             panelSettledAt=System.nanoTime();
         });
-        add("Receive courtyard chunks and settle the real camera",()->{},()->System.nanoTime()-panelSettledAt>3_000_000_000L
+        // The initial native vignette/brightness fade outlasts chunk delivery.
+        // Leave normal rendering running before the baseline; do not freeze it,
+        // change graphics mode or weaken the original-pixel comparison.
+        add("Receive courtyard chunks and settle native world brightness",()->{},()->System.nanoTime()-panelSettledAt>30_000_000_000L
                 &&Math.abs(MC.player.getX()-0.5)<0.1&&Math.abs(MC.player.getY()-64)<0.1);
         capture("00-normal-world","Original dedicated-world baseline before opening the editor at 1280x720, GUI 640x360");
         open();

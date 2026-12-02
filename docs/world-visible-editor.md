@@ -38,6 +38,17 @@ and camera position, disables clouds/tutorial prompts and clears vanilla
 toasts before the comparisons. No external assets, real player files or
 current/private server data are used.
 
+The first hosted attempt ([46937880817](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46937880817),
+commit `8b65b5066e1019c8ae9dfcc0bf1d479ebb5e06ae`) built the candidate and
+passed the archive-preservation gate, then stopped at the first screenshot
+comparison. Every sampled channel difference was nonnegative: the outside
+world became slightly brighter (mean difference 3.1767 RGB levels), consistent
+with initial native brightness/vignette settling. Its original frames are
+diagnostic evidence, not a passing visual sequence. The follow-up allows
+30 seconds of ordinary rendering before the first baseline, instead of three.
+It keeps normal graphics, the live world, the exact candidate and both pixel
+thresholds unchanged; it does not freeze rendering or edit captures.
+
 Sixteen planned original native PNGs cover:
 
 - Normal 1280×720 window / 640×360 GUI: world baseline, native search, same-pool
