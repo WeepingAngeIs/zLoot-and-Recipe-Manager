@@ -1,12 +1,18 @@
 # Verification status — 2026-12-02
 
-Status: **the previous beta passed its original hosted checks; dedicated follow-up found an overlapping-reload defect. The beta.2 guard is awaiting hosted verification. Complete live Unyielding compatibility remains unverified.**
+Status: **beta.2 passed its fresh core, actual-server and native visual regression checks. Dedicated lifecycle verification of the overlapping-reload correction is pending. Complete live Unyielding compatibility remains unverified.**
 
 The authorized target is `WeepingAngeIs/zLoot-and-Recipe-Manager`, on isolated branch `codex/loot-recipe-manager-20261130`. Its base commit is `5816347e9524b6d4a358ccd3b1819b4a90a39b82`.
 
 The user explicitly authorized the prepared public source push to the named isolated branch and execution of its free standard GitHub-hosted workflow on 2026-11-30. Earlier blocked transfer attempts produced no build or test evidence. Merging, default-branch changes, releases, paid runners, visibility changes and live/TEST installation remain excluded.
 
-## Dedicated follow-up and pending correction
+## Current beta.2 regression evidence
+
+[Run 46837443554, attempt 1](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46837443554), at commit `6f9f7b319f015493acbce3a9316eacfe08e4ce24`, passed 34 unit tests (no failures, errors or skips), the actual server scenario, seven separate layout captures and twenty integrated-world captures. These are fresh results for the changed production binary; none of the older beta.1 visual captures were attributed to beta.2.
+
+Candidate: `Loot-and-Recipe-Manager-1.21.1-neoforge-0.1.0-beta.2.jar`, 99,765 bytes, SHA-256 `1508f0b67ad5239c0de6ff87b58c79e77ec633171d1349730ca23df72c15b37d`. The [named regression artifact](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46837443554/artifacts/15582308224) passed all packaged-runtime and evidence validation gates. Its 62 file checksums matched after download. Headless results have no screenshot; the 27 original native captures retain their separate layout/integrated-world scopes. The dedicated workflow is now pinned to this completed matching bundle and will reuse it unchanged.
+
+## Dedicated follow-up and correction
 
 The first dedicated run, [46835339044](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46835339044), verified native edits, actual loot/crafting, normal TCP reconnect and permission denial, then exposed a fixture deadlock. Vanilla reload waits inside a server tick while pumping tasks; the original tick-only control reader could not acknowledge its own held reload. The revised fixture posts server-thread observation tasks independently and bounds its artificial hold to 25 seconds. The original captures remain diagnostic evidence with their own run identity.
 

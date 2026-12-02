@@ -8,6 +8,7 @@ ci-evidence/
 ci-run-logs/
 prior-evidence/
 prior-green-evidence/
+before-fix-evidence/
 compat-coordination/
 compatibility-logs/
 compatibility-evidence/

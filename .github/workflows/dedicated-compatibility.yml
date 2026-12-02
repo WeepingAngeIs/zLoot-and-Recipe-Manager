@@ -36,10 +36,18 @@ jobs:
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         uses: actions/download-artifact@v4
         with:
-          name: loot-recipe-manager-evidence-46576871027-attempt-1
-          run-id: 46576871027
+          name: loot-recipe-manager-evidence-46837443554-attempt-1
+          run-id: 46837443554
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: prior-green-evidence/
+      - name: Retrieve the original before-fix reproduction
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: loot-recipe-manager-dedicated-evidence-46836135730-attempt-1
+          run-id: 46836135730
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: before-fix-evidence/
       - name: Real dedicated-server and rendered-client lifecycle
         id: scenario
         if: ${{ !cancelled() && steps.compile.outcome == 'success' && steps.prior.outcome == 'success' }}

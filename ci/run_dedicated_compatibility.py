@@ -31,8 +31,8 @@ def write(path,data):
 def gate_prior(jar):
     prior=ROOT/"prior-green-evidence"
     m=read(prior/"manifest.json")
-    require(m["repository"]=="WeepingAngeIs/zLoot-and-Recipe-Manager" and m["runId"]=="46576871027"
-            and m["testedCommit"]=="2b04d95e03910bb81a7e2654f93bd7a604db4349","Unexpected prior evidence")
+    require(m["repository"]=="WeepingAngeIs/zLoot-and-Recipe-Manager" and m["runId"]=="46837443554"
+            and m["testedCommit"]=="6f9f7b319f015493acbce3a9316eacfe08e4ce24","Unexpected prior evidence")
     candidate=m["candidateJars"][0]
     digest=hashlib.sha256(jar.read_bytes()).hexdigest()
     require(candidate["allEvidenceChecksSuccessful"] is True and not m["evidenceValidationErrors"],"Prior batch was not green")

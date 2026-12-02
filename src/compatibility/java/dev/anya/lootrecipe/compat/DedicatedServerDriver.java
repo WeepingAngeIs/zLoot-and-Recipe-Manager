@@ -261,7 +261,8 @@ public final class DedicatedServerDriver {
             result.addProperty("case",c.id);result.addProperty("clientMode",c.clientMode);
             result.addProperty("actualReloadCalls",ReloadWitness.STARTED.get()-c.startCount);
             result.addProperty("managerPendingObserved",c.managerObserved);
-            result.addProperty("externalPreparationHeld",c.held);
+            result.addProperty("firstReloadPreparationHeld",c.held);
+            result.addProperty("externalCommandIssued",c.externalIssued);
             result.addProperty("fixtureGateTimedOut",c.timedOut);
             result.addProperty("unchangedOnRejection",unchanged);
             result.addProperty("passed",safe);result.add("settledState",s);
@@ -304,7 +305,11 @@ public final class DedicatedServerDriver {
         d.addProperty("selectedDiamondCount",count(TABLE,Items.DIAMOND,128));d.addProperty("selectedEmeraldCount",count(TABLE,Items.EMERALD,128));
         d.addProperty("unrelatedDiamondCount",count(ID+":unrelated",Items.DIAMOND,1));
         d.addProperty("editorLockedReason",lock);d.addProperty("pendingJournal",Files.exists(rulesPath().resolveSibling("pending.json")));
-        d.addProperty("consistent",weight==expectedWeight&&recipe==expectedRecipe&&crafts==expectedRecipe&&lock.isBlank()&&!service.busy()&&!d.get("pendingJournal").getAsBoolean());
+        int diamonds=d.get("selectedDiamondCount").getAsInt(),emeralds=d.get("selectedEmeraldCount").getAsInt();
+        boolean lootMatches=diamonds+emeralds==384&&emeralds>0&&(expectedWeight==0?diamonds==0:diamonds>0)
+                &&d.get("unrelatedDiamondCount").getAsInt()==1;
+        d.addProperty("actualLootMatchesExpectedAvailability",lootMatches);
+        d.addProperty("consistent",weight==expectedWeight&&recipe==expectedRecipe&&crafts==expectedRecipe&&lootMatches&&lock.isBlank()&&!service.busy()&&!d.get("pendingJournal").getAsBoolean());
         return d;
     }
     private LootTable table(String id){return server.reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE,ResourceLocation.parse(id)));}

@@ -14,8 +14,9 @@ scope. The dedicated workflow does not rerun those completed checks.
 Follow-up run 46836135730 exposed conflicting saved and loaded loot after two
 overlapping reloads. The beta.2 correction rejects an overlapping operation
 before it can alter another generation. Its fresh matching regression evidence
-must be pinned before this workflow will accept it; the old beta.1 bundle is not
-proof of the changed binary. See `verification-status.md` for the reproduction.
+is pinned to successful run 46837443554; the old beta.1 bundle is not proof of
+the changed binary. A labelled subset of the original failing run is retained
+under `before-fix/` for comparison. See `verification-status.md` for the reproduction.
 
 ## New checks
 
