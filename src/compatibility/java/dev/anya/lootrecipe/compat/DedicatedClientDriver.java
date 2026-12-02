@@ -34,6 +34,7 @@ public final class DedicatedClientDriver {
     private static int index=-1,controlNumber,requestCount,openCount,mouseClicks,receivedViews;
     private static long stepStarted,nextAt;
     private static boolean booted,connected,started,done,disconnectCalled,normalReconnected;
+    private static boolean insideTick;
     private static Object previousView,oldConnection;
     private static UUID owner;
     private static String initialInventory,originalBackup,controlId,applyMode,captureId,captureDescription;
@@ -47,7 +48,8 @@ public final class DedicatedClientDriver {
     private static void instant(String name,Action a){add(name,a,()->true);}
 
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
-        if(done||!KIND.endsWith("client"))return;
+        if(done||insideTick||!KIND.endsWith("client"))return;
+        insideTick=true;
         try{
             guard();
             if(asynchronousFailure!=null){finish(new IllegalStateException("Native capture failed",asynchronousFailure));return;}
@@ -77,7 +79,7 @@ public final class DedicatedClientDriver {
             if(step.done.test()){
                 CHECKS.add("Completed: "+step.name);index++;started=false;nextAt=System.nanoTime()+300_000_000L;
             }
-        }catch(Throwable e){failWithCapture(e);}
+        }catch(Throwable e){failWithCapture(e);}finally{insideTick=false;}
     }
     @SubscribeEvent public static void chat(ClientChatReceivedEvent event){
         String s=event.getMessage().getString();

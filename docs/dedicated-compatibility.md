@@ -25,6 +25,9 @@ scope. The dedicated workflow does not rerun those completed checks.
   saved rules, actual loaded loot, crafting and editor availability to agree.
   A clean edit rejection is allowed only if both saved and active rules remain
   unchanged. The fixture never changes production rules directly.
+  Fixture signals enqueue server-thread tasks independently of the tick callback,
+  because vanilla reload can wait inside a tick while pumping server tasks. A
+  25-second independent release bounds the artificial hold and fails that case.
 - Stop the server normally, start a new JVM against the same disposable fixture
   directory, and verify that persisted rules still govern actual behavior.
 - Connect a separate NeoForge client whose classpath omits the manager JAR.

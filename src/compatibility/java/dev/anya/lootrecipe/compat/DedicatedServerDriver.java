@@ -32,7 +32,7 @@ import static dev.anya.lootrecipe.compat.CompatFiles.*;
 
 /** This fixture never changes manager rules directly. Edits arrive from real TCP clients. */
 public final class DedicatedServerDriver {
-    private MinecraftServer server;
+    private volatile MinecraftServer server;
     private boolean ready;
     private int tick;
     private final long began=System.nanoTime();
@@ -40,6 +40,10 @@ public final class DedicatedServerDriver {
     private final Map<String,String> inventories=new TreeMap<>();
     private final Set<String> processed=new HashSet<>();
     private volatile ReloadCase currentCase;
+    private final AtomicBoolean pumpQueued=new AtomicBoolean();
+    private final ScheduledExecutorService automation=Executors.newSingleThreadScheduledExecutor(task->{
+        Thread thread=new Thread(task,"LRM hosted fixture signals");thread.setDaemon(true);return thread;
+    });
     private JsonObject startup;
     private boolean completed;
     private static final class ReloadCase {
@@ -48,7 +52,8 @@ public final class DedicatedServerDriver {
         final CompletableFuture<Void> gate=new CompletableFuture<>();
         final AtomicBoolean assigned=new AtomicBoolean();
         volatile boolean held;
-        boolean externalStarted,managerObserved,clientFinished,released;
+        boolean externalStarted,externalIssued,managerObserved,clientFinished,released;
+        volatile boolean timedOut;
         long externalAt;
         int settledAt=-1;
         String replyId,clientMode;
@@ -67,9 +72,19 @@ public final class DedicatedServerDriver {
         NeoForge.EVENT_BUS.addListener(this::login);
         NeoForge.EVENT_BUS.addListener(this::reloadListener);
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e)->{
+            automation.shutdownNow();
             try{JsonObject d=metadata();d.addProperty("normalServerStoppedEvent",true);write("server-stopped-"+PHASE+".json",d);}
             catch(Exception failure){System.err.println("LRM_COMPAT_STOP_REPORT_FAILED "+failure);}
         });
+        // reloadResources can pump server tasks while waiting inside one tick.
+        // File controls must therefore enqueue server tasks independently of ticks.
+        // All Minecraft reads and changes still execute on the server thread.
+        automation.scheduleAtFixedRate(()->{
+            MinecraftServer target=server;
+            if(target!=null&&pumpQueued.compareAndSet(false,true))target.execute(()->{
+                pumpQueued.set(false);observeControls();
+            });
+        },50,50,TimeUnit.MILLISECONDS);
     }
     private void check(boolean value,String message){require(value,message);checks.add(message);}
     private void login(PlayerEvent.PlayerLoggedInEvent e){
@@ -121,7 +136,6 @@ public final class DedicatedServerDriver {
     }
     private void tick(ServerTickEvent.Post event){
         if(server==null)return;
-        if(Files.exists(path("stop-server-"+PHASE+".json"))){server.halt(false);return;}
         if(completed)return;
         try{
             tick++;
@@ -144,6 +158,16 @@ public final class DedicatedServerDriver {
                 ready=true;JsonObject d=metadata();d.add("startup",startup);d.addProperty("ready",true);
                 write("server-ready-"+PHASE+".json",d);
             }
+        }catch(Exception failure){fail(failure);}
+    }
+    private void observeControls(){
+        if(server==null)return;
+        if(Files.exists(path("stop-server-"+PHASE+".json"))){
+            if(currentCase!=null)currentCase.gate.complete(null);
+            server.halt(false);return;
+        }
+        if(!ready||completed)return;
+        try{
             try(var stream=Files.list(ROOT)){
                 for(Path p:stream.filter(x->x.getFileName().toString().startsWith("request-")&&x.toString().endsWith(".json")).sorted().toList()){
                     String name=p.getFileName().toString();if(!processed.add(name))continue;
@@ -185,6 +209,10 @@ public final class DedicatedServerDriver {
                 require(currentCase==null,"A reload case is already active");
                 String caseId=op.equals("arm_external_first")?"external-first":"manager-first";
                 currentCase=new ReloadCase(caseId,caseId,rulesHash(),diskHash());
+                ReloadCase armed=currentCase;
+                automation.schedule(()->{
+                    if(!armed.gate.isDone()){armed.timedOut=true;armed.gate.complete(null);}
+                },25,TimeUnit.SECONDS);
                 if(caseId.equals("external-first"))externalReload(currentCase);
                 reply.addProperty("case",caseId);
             }
@@ -204,9 +232,16 @@ public final class DedicatedServerDriver {
         write("response-"+id+".json",reply);
     }
     private void externalReload(ReloadCase c){
-        c.externalStarted=true;c.externalAt=System.nanoTime();
-        if(c.order.equals("manager-first"))check(ManagerService.get().busy(),"External reload issued while actual manager transaction is pending");
-        server.getCommands().performPrefixedCommand(server.createCommandSourceStack(),"reload");
+        c.externalStarted=true;
+        // Return the control acknowledgment before invoking a potentially blocking
+        // vanilla reload. The command itself runs as an ordinary server task.
+        automation.execute(()->server.execute(()->{
+            try{
+                c.externalIssued=true;c.externalAt=System.nanoTime();
+                if(c.order.equals("manager-first"))check(ManagerService.get().busy(),"External reload issued while actual manager transaction is pending");
+                server.getCommands().performPrefixedCommand(server.createCommandSourceStack(),"reload");
+            }catch(Exception failure){c.gate.complete(null);fail(failure);}
+        }));
     }
     private void progressReloadCase()throws Exception{
         ReloadCase c=currentCase;if(c==null)return;
@@ -214,7 +249,7 @@ public final class DedicatedServerDriver {
         if(c.held&&c.order.equals("manager-first")&&!c.externalStarted)externalReload(c);
         if(c.held&&!c.released){
             boolean release=c.order.equals("external-first")?c.clientFinished:
-                    c.externalStarted&&(ReloadWitness.ACTIVE.get()==1||System.nanoTime()-c.externalAt>2_000_000_000L);
+                    c.externalIssued&&(ReloadWitness.ACTIVE.get()==1||System.nanoTime()-c.externalAt>2_000_000_000L);
             if(release){c.released=true;c.gate.complete(null);}
         }
         if(c.released&&c.clientFinished&&ReloadWitness.ACTIVE.get()==0&&!ManagerService.get().busy()){
@@ -222,11 +257,12 @@ public final class DedicatedServerDriver {
             if(tick-c.settledAt<10)return;
             JsonObject s=snapshot(),result=metadata();
             boolean unchanged=rulesHash().equals(c.beforeRules)&&diskHash().equals(c.beforeDisk);
-            boolean safe=s.get("consistent").getAsBoolean()&&(c.clientMode.equals("result")||unchanged);
+            boolean safe=!c.timedOut&&c.externalIssued&&s.get("consistent").getAsBoolean()&&(c.clientMode.equals("result")||unchanged);
             result.addProperty("case",c.id);result.addProperty("clientMode",c.clientMode);
             result.addProperty("actualReloadCalls",ReloadWitness.STARTED.get()-c.startCount);
             result.addProperty("managerPendingObserved",c.managerObserved);
             result.addProperty("externalPreparationHeld",c.held);
+            result.addProperty("fixtureGateTimedOut",c.timedOut);
             result.addProperty("unchangedOnRejection",unchanged);
             result.addProperty("passed",safe);result.add("settledState",s);
             result.addProperty("method","Real /reload with a bounded fixture listener delay; actual client applies the reviewed change over TCP; assert saved rules and loaded recipes/loot agree after both futures settle");
