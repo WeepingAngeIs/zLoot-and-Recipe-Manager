@@ -1,6 +1,6 @@
 # Verification status — 2026-12-02
 
-Status: **beta.2 passed fresh core, actual-server, native visual and dedicated lifecycle checks, including both overlapping-reload orders. Complete live Unyielding compatibility remains unverified.**
+Status: **beta.2 passed core, actual-server, native visual, dedicated lifecycle and public effective-stack precedence checks. Both overlapping-reload orders and the later sequential pack-stack comparison passed. Complete live Unyielding compatibility remains unverified.**
 
 The authorized target is `WeepingAngeIs/zLoot-and-Recipe-Manager`, on isolated branch `codex/loot-recipe-manager-20261130`. Its base commit is `5816347e9524b6d4a358ccd3b1819b4a90a39b82`.
 
@@ -11,6 +11,56 @@ The user explicitly authorized the prepared public source push to the named isol
 [Run 46837443554, attempt 1](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46837443554), at commit `6f9f7b319f015493acbce3a9316eacfe08e4ce24`, passed 34 unit tests (no failures, errors or skips), the actual server scenario, seven separate layout captures and twenty integrated-world captures. These are fresh results for the changed production binary; none of the older beta.1 visual captures were attributed to beta.2.
 
 Candidate: `Loot-and-Recipe-Manager-1.21.1-neoforge-0.1.0-beta.2.jar`, 99,765 bytes, SHA-256 `1508f0b67ad5239c0de6ff87b58c79e77ec633171d1349730ca23df72c15b37d`. The [named regression artifact](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46837443554/artifacts/15582308224) passed all packaged-runtime and evidence validation gates. Its 62 file checksums matched after download. Headless results have no screenshot; the 27 original native captures retain their separate layout/integrated-world scopes. The dedicated workflow reused this completed matching bundle unchanged.
+
+## Passing public effective-stack follow-up
+
+[Run 46848893416, attempt 1](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46848893416)
+passed the new five-state comparison at tested commit
+`412349165c67ffaf3ab8196a3120b419b8591ece`. Production source and the candidate
+JAR are unchanged from the green beta.2 archive above. The separate workflow
+skipped both existing regression and dedicated-lifecycle jobs.
+
+The [named consolidated artifact](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46848893416/artifacts/15588545403)
+is `loot-recipe-manager-stack-evidence-46848893416-attempt-1`. Its ZIP is
+8,277,145 bytes, SHA-256
+`3bf25552055d2a463b88803c67003d849936ce2b6071007340d19288e00dc6e2`.
+All 178 file checksums matched after download; `newStackChecksPassed:true`
+and an empty validation-error list agree with the passing job.
+
+| Public fixture state | Actual observed result |
+| --- | --- |
+| Upper pack wins | Server and client assemble two emeralds; direct and nested loot each yield 42 diamonds and 150 emeralds across 64 seeded samples of three rolls. Three resolved tag members remain. |
+| Ordinary unchanged-stack `/reload` | Winning sources, resource/codec/tag digest and all deterministic actual results match the first state exactly. |
+| Reversed pack order | Server and client assemble one diamond. Actual direct/nested loot changes to 138 diamonds and 54 emeralds; winning pack/hash and loaded weight change accordingly. |
+| Conditional top layer | The false load condition removes the recipe on both sides without falling back to a lower recipe. Direct and nested loot are empty. Tag replacement leaves gold ingot only and actual tag loot produces only gold. |
+| Restored original stack | Effective digest and every deterministic actual result return exactly to the first state. |
+
+Every transition completed exactly one native reload before the next began.
+Manager rules stayed empty, the editor remained available, inventories were
+unchanged and the unrelated source continued producing its original result.
+The server report has 168 recorded checks; the client has 113 recorded checks
+and completed steps. These counts are fixture observations, not new unit-test
+counts. Samples compare behavior; they do not estimate probabilities.
+
+All fifteen new original native captures were inspected. Each state has a
+recipe, loot-entry and tag-entry capture. Source selection, condition state and
+tag membership are readable; original Minecraft tutorial/chat toasts remain and
+obscure part of some long hash lines. Full hashes are verified in the reports.
+The client used the actual dedicated connection and manager payloads, with no
+direct server bridge or injected views. The actual loot/crafting assertions
+are recorded separately from the screenshots.
+
+The complete green run 46838468944 bundle was reused byte-for-byte, including
+its separately identified regression captures and older failed reproduction.
+No passing beta.2 case was rerun. Previous headless results have no screenshot;
+prior layout demos retain their own actual run and synthetic scope.
+
+See [the public input/precedence method](stack-precedence.md). The fourteen
+fixture input files are original and contain no private server data. Exact
+current Unyielding resource bytes, enabled order and external mod behavior are
+still not certified. Hosted logs include unavailable Linux narrator `flite`
+and the existing flat-world-default diagnostic; narration was not tested and
+neither prevented the recipe/loot/client checks.
 
 ## Passing dedicated compatibility evidence
 
@@ -42,13 +92,6 @@ The artifact contains 16 new original dedicated PNGs plus the unchanged regressi
 The matching regression bundle separately records 34 passing unit tests and the real-server GameTest's 149 assertions across all eight stages, including the original modded fixture case. These headless checks have logs/results and **no screenshot**. The seven layout images are a separate synthetic visual demo; integrated-world scenes retain their declared bridge/payload scope. The complete green regression job was not rerun for the dedicated fixture or this documentation update.
 
 ## Dedicated follow-up and correction
-
-A separate [public effective-stack fixture](stack-precedence.md) is prepared
-for the next meaningful gap: layered recipe/loot precedence, tag merge/replace,
-conditional top resources and comparison after safe reload in real server and
-client processes. It pins the unchanged beta.2 candidate and reuses the complete
-green evidence above. No result is claimed until its new hosted run completes;
-this does not establish private or full-pack Unyielding parity.
 
 The first dedicated run, [46835339044](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46835339044), verified native edits, actual loot/crafting, normal TCP reconnect and permission denial, then exposed a fixture deadlock. Vanilla reload waits inside a server tick while pumping tasks; the original tick-only control reader could not acknowledge its own held reload. The revised fixture posts server-thread observation tasks independently and bounds its artificial hold to 25 seconds. The original captures remain diagnostic evidence with their own run identity.
 

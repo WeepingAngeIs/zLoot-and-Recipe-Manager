@@ -77,7 +77,28 @@ identity. The complete previous green bundle is copied without modification,
 including its separately labelled older failed reproduction. Prior headless
 results have no screenshot; older layout demos retain their actual scope.
 
-This document describes the prepared check. A pass requires the artifact's
-`newStackChecksPassed` flag and no validation errors. It cannot certify any
-missing private/current effective pack stack, exact external mod integration,
-internet latency, online authentication or proxy behavior.
+## Observed passing run
+
+[Run 46848893416, attempt 1](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46848893416)
+passed on its first execution at tested commit
+`412349165c67ffaf3ab8196a3120b419b8591ece`. The candidate remained exactly the
+99,765-byte beta.2 archive pinned above. All five server/client states passed,
+with fifteen original native captures and no evidence validation errors in the
+[named artifact](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46848893416/artifacts/15588545403).
+All 178 file hashes matched after download. Its ZIP SHA-256 is
+`3bf25552055d2a463b88803c67003d849936ce2b6071007340d19288e00dc6e2`.
+
+Actual selected/nested loot was 42 diamonds and 150 emeralds with the upper
+pack winning, 138 diamonds and 54 emeralds with reversed priority, and empty
+under the false pool condition. The unchanged reload and restored stack
+reproduced the first state's effective digest and actual behavior exactly.
+The client independently matched recipe outputs/counts and resolved tags.
+No manager override or inventory change was made. These counts describe the
+fixed deterministic sample and are not probability estimates.
+
+All new originals were visually reviewed. Native Minecraft tutorial/chat
+toasts remain in some screenshots; full hashes are separately recorded and
+verified. Existing green cases were reused without rerunning them. The exact
+current Unyielding effective stack and external mod integrations remain
+unverified; this run cannot certify private/full-pack parity, internet latency,
+online authentication or proxy behavior.
