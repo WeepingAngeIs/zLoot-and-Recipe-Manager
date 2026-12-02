@@ -1,12 +1,22 @@
-# Verification status — 2026-11-30
+# Verification status — 2026-12-02
 
-Status: **hosted fixture verification passed; complete live Unyielding compatibility remains unverified**.
+Status: **the previous beta passed its original hosted checks; dedicated follow-up found an overlapping-reload defect. The beta.2 guard is awaiting hosted verification. Complete live Unyielding compatibility remains unverified.**
 
 The authorized target is `WeepingAngeIs/zLoot-and-Recipe-Manager`, on isolated branch `codex/loot-recipe-manager-20261130`. Its base commit is `5816347e9524b6d4a358ccd3b1819b4a90a39b82`.
 
 The user explicitly authorized the prepared public source push to the named isolated branch and execution of its free standard GitHub-hosted workflow on 2026-11-30. Earlier blocked transfer attempts produced no build or test evidence. Merging, default-branch changes, releases, paid runners, visibility changes and live/TEST installation remain excluded.
 
-## Exact tested build and evidence
+## Dedicated follow-up and pending correction
+
+The first dedicated run, [46835339044](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46835339044), verified native edits, actual loot/crafting, normal TCP reconnect and permission denial, then exposed a fixture deadlock. Vanilla reload waits inside a server tick while pumping tasks; the original tick-only control reader could not acknowledge its own held reload. The revised fixture posts server-thread observation tasks independently and bounds its artificial hold to 25 seconds. The original captures remain diagnostic evidence with their own run identity.
+
+The revised run, [46836135730](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46836135730), reproduced an actual inconsistent result in the unchanged beta.1 JAR. After two overlapping resource reloads and the fixture's timed release, the manager reported success and saved relative weight 1, while the actual selected loot entry remained weight 0. The report records `consistent:false`, `fixtureGateTimedOut:true`, and two native reload invocations. The NeoForge data-map reload also reported a null prepared result. The exact reproduction is retained in [its named original evidence artifact](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46836135730/artifacts/15581229366). No full dedicated compatibility pass is claimed for either run.
+
+The prepared beta.2 correction admits one resource generation per server. An edit is rejected before persistence changes if an external reload is active; external reloads are rejected while an edit is applying, verifying, committing or rolling back. Rejection requires an explicit retry after completion, so no delayed reload is silently queued. A one-call manager marker is consumed before native task pumping, preventing a nested external call from inheriting that permission. Cancellation of an observer's future does not unlock an unfinished native reload. The target's already-present MixinExtras 0.5.3 supplies the method wrapper; no extra runtime JAR is added.
+
+Because production bytes change, old beta.1 results cannot certify beta.2. Fresh core, real server and native visual checks must pass before the dedicated fixture can accept a newly pinned matching green bundle.
+
+## Previous beta.1 tested build and evidence
 
 | Field | Verified value |
 | --- | --- |

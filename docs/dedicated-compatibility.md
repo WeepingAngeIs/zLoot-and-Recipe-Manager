@@ -5,11 +5,17 @@ server and rendered client JVMs on standard free GitHub-hosted Linux Actions.
 It targets Minecraft 1.21.1, NeoForge 21.1.249 and Java 21. It is not an
 Unyielding installation and contains no private current server data.
 
-The production mod is unchanged by the initial fixture addition. The dedicated
+The production mod was unchanged by the initial fixture addition. The dedicated
 workflow accepts previous regression evidence only when the packaged production
 JAR has the same SHA-256 and size as the successful regression candidate. The
 previous bundle and its original screenshots retain their own run, commit and
 scope. The dedicated workflow does not rerun those completed checks.
+
+Follow-up run 46836135730 exposed conflicting saved and loaded loot after two
+overlapping reloads. The beta.2 correction rejects an overlapping operation
+before it can alter another generation. Its fresh matching regression evidence
+must be pinned before this workflow will accept it; the old beta.1 bundle is not
+proof of the changed binary. See `verification-status.md` for the reproduction.
 
 ## New checks
 

@@ -4,7 +4,7 @@ license="All Rights Reserved"
 
 [[mods]]
 modId="loot_recipe_manager"
-version="0.1.0-beta.1"
+version="0.1.0-beta.2"
 displayName="Loot and Recipe Manager"
 authors="anya6666"
 description='''Permission-checked recipe and loot source management with previews, backups and rollback. No rules are enabled by default.'''

@@ -28,7 +28,7 @@ public final class CompatibilityIdentity {
         if(addon){
             Path jar=Path.of(System.getProperty("lrm.compat.expectedJar")).toRealPath();
             checkMod("loot_recipe_manager",jar);
-            for(String name:List.of("dev.anya.lootrecipe.ManagerService","dev.anya.lootrecipe.RuntimeHooks","dev.anya.lootrecipe.core.RuleEngine","dev.anya.lootrecipe.net.ManagerNetwork"))
+            for(String name:List.of("dev.anya.lootrecipe.ManagerService","dev.anya.lootrecipe.RuntimeHooks","dev.anya.lootrecipe.core.RuleEngine","dev.anya.lootrecipe.core.ReloadGate","dev.anya.lootrecipe.ServerReloads","dev.anya.lootrecipe.net.ManagerNetwork"))
                 classes.add(checkClass(Class.forName(name,false,CompatibilityIdentity.class.getClassLoader()),jar));
             if(KIND.equals("addon-client"))classes.add(checkClass(Class.forName("dev.anya.lootrecipe.client.ManagerScreen",false,CompatibilityIdentity.class.getClassLoader()),jar));
             d.add("productionJar",identity(jar));

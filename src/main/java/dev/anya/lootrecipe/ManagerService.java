@@ -25,15 +25,15 @@ import static dev.anya.lootrecipe.JsonViews.*;
 /** All mutation and authorization happens on the server. Client JSON is never authority. */
 public final class ManagerService {
     private static final Logger LOG = LogUtils.getLogger();
-    private static ManagerService instance;
+    private static volatile ManagerService instance;
     private final RuleStore store;
     private final Path directory;
     private final Map<UUID, Preview> previews = new HashMap<>();
     private final Set<UUID> viewers = new HashSet<>();
-    private MinecraftServer server;
+    private volatile MinecraftServer server;
     private Catalog catalog;
     private long version = 1;
-    private boolean busy;
+    private volatile boolean busy;
     private String lockedReason = "";
     private boolean storageFault;
     private String lastBackup = "";
@@ -55,6 +55,10 @@ public final class ManagerService {
     public Catalog catalog() { if (catalog == null) throw new IllegalStateException("Server resource discovery is not ready"); return catalog; }
     public long version() { return version; }
     public boolean busy() { return busy; }
+    public static boolean editing(MinecraftServer target) {
+        ManagerService service=instance;
+        return service!=null&&service.server==target&&service.busy;
+    }
     public String lastBackup() { return lastBackup; }
     public void start(MinecraftServer server) {
         this.server = server; session++;
@@ -306,6 +310,7 @@ public final class ManagerService {
         if(!actor.hasPermission(2))return CompletableFuture.failedFuture(new SecurityException("Permission denied"));
         if(server==null||actor.getServer()!=server)return CompletableFuture.failedFuture(new IllegalStateException("Wrong server"));
         if(busy||!lockedReason.isBlank())return CompletableFuture.failedFuture(new IllegalStateException("Editor unavailable: "+lockedReason));
+        if(ServerReloads.active(server))return CompletableFuture.failedFuture(new IllegalStateException("Server resources are reloading; wait for completion and review the change again."));
         List<Rule> previous=List.copyOf(rules());List<Rule> next=List.copyOf(candidate);
         try { validate(next);auditSummary(previous,next,"pending"); } catch(Exception e) { return CompletableFuture.failedFuture(e); }
         if(next.equals(previous))return CompletableFuture.failedFuture(new IllegalArgumentException("No rule changes to apply"));
@@ -350,7 +355,7 @@ public final class ManagerService {
         for(String id:changedTables(rules(),candidate))decode(changed.get(id));
     }
     private static CompletableFuture<Void> reload(MinecraftServer target){
-        try{return target.reloadResources(target.getPackRepository().getSelectedIds());}
+        try{return ServerReloads.managerReload(target);}
         catch(Exception failure){return CompletableFuture.failedFuture(failure);}
     }
     private String auditSummary(List<Rule> previous,List<Rule> next,String backup){
