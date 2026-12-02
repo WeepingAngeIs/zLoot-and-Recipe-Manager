@@ -13,6 +13,18 @@ run 46939943914 are reused for that identical JAR, with its later fixture
 mouse-release failure retained. Both original push events eventually ran;
 no new run or trigger was needed when harvesting the first green result.
 See [exact candidate, consolidated evidence and trigger audit](world-visible-editor.md).
+
+**The same exact beta.3 also passed native Survival crafting in
+[run 46991214012](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46991214012),
+commit `94a8be97bdcc0c66df97c7ea484b500ec2a8b7c2`.** Twenty-eight native
+inventory clicks and 15 matched client/server observations prove actual
+ingredient consumption and output taking before recipe disable, no output or
+consumption while disabled, and normal crafting after rollback. An unrelated
+vanilla recipe was crafted in each state; its source and all unrelated recipe
+IDs stayed unchanged. Nine new original captures and 320 checked file hashes
+are in the consolidated artifact. The compact job and earlier matrices were
+skipped. See [native recipe application evidence](native-crafting.md).
+
 All server-class bytes match beta.2; the following older full-JAR results
 retain their original beta.2 scope and are not relabelled beta.3 passes.
 
