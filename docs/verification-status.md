@@ -1,6 +1,6 @@
 # Verification status — 2026-12-02
 
-Status: **beta.2 passed core, actual-server, native visual, dedicated lifecycle and public effective-stack precedence checks. Both overlapping-reload orders and the later sequential pack-stack comparison passed. Complete live Unyielding compatibility remains unverified.**
+Status: **beta.2 passed core, actual-server, native visual, dedicated lifecycle, public effective-stack precedence and interrupted selective-source recovery checks. Both overlapping-reload orders and abrupt prepared-restoration recovery passed. Complete live Unyielding compatibility remains unverified.**
 
 The authorized target is `WeepingAngeIs/zLoot-and-Recipe-Manager`, on isolated branch `codex/loot-recipe-manager-20261130`. Its base commit is `5816347e9524b6d4a358ccd3b1819b4a90a39b82`.
 
@@ -11,6 +11,52 @@ The user explicitly authorized the prepared public source push to the named isol
 [Run 46837443554, attempt 1](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46837443554), at commit `6f9f7b319f015493acbce3a9316eacfe08e4ce24`, passed 34 unit tests (no failures, errors or skips), the actual server scenario, seven separate layout captures and twenty integrated-world captures. These are fresh results for the changed production binary; none of the older beta.1 visual captures were attributed to beta.2.
 
 Candidate: `Loot-and-Recipe-Manager-1.21.1-neoforge-0.1.0-beta.2.jar`, 99,765 bytes, SHA-256 `1508f0b67ad5239c0de6ff87b58c79e77ec633171d1349730ca23df72c15b37d`. The [named regression artifact](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46837443554/artifacts/15582308224) passed all packaged-runtime and evidence validation gates. Its 62 file checksums matched after download. Headless results have no screenshot; the 27 original native captures retain their separate layout/integrated-world scopes. The dedicated workflow reused this completed matching bundle unchanged.
+
+## Passing interrupted selective-source recovery
+
+[Run 46934111275, attempt 1](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46934111275)
+passed at tested commit `2cb695a26c87964c28dae19100c18a8a69e5072b` with the
+unchanged beta.2 archive above. The new native client disabled only the selected
+diamond entry, reviewed restoring it, and submitted Apply. A bounded
+fixture-only listener held the real prepared reload before commit. After the
+original native capture, only that disposable server JVM halted abruptly with
+exit code 73; no normal stop hook or timeout released the transaction.
+
+A fresh server process recovered the byte-identical prior non-empty rule
+snapshot, removed the prepared journal and wrote the actual
+`rollback / startup-recovery` audit entry. A fresh client displayed the
+recovered restriction, same-pool sibling, other source and unrelated recipe.
+A new reviewed restoration then succeeded.
+
+Actual selected loot stayed at 0 diamonds / 192 emeralds while disabled,
+including after recovery. The unrelated source still yielded 64 diamonds.
+The fixture diamond recipe and vanilla iron-nugget recipe retained their
+source hashes and exact assembled outputs on server and client. The fresh
+restoration returned selected loot to the original 138 diamonds / 54 emeralds.
+These are 64-seed deterministic behavior comparisons, not odds estimates.
+Synthetic inventories remained unchanged.
+
+The [named consolidated artifact](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46934111275/artifacts/15635679130)
+is `loot-recipe-manager-recovery-evidence-46934111275-attempt-1`, ZIP
+10,111,443 bytes, SHA-256
+`e0d96d9f2aa27242379384f063e444efebe4cd4f4a9ed63b146c34b0df755dd6`.
+All 227 file checksums matched after download. The hosted validator reports
+`newRecoveryChecksPassed:true` and no errors. Runtime identities prove
+Minecraft 1.21.1, NeoForge 21.1.249 and Java `21.0.13.1+2-LTS` against the
+exact packaged production JAR.
+
+All twelve new original PNGs were visually reviewed, including the real
+waiting preview, connection loss, recovered source/pool, unaffected source
+and recipe, and successful fresh restoration. Native Minecraft notices are
+preserved. The bundle retains the complete previous stack/lifecycle/regression
+evidence unchanged, with original run and scope labels. There are 70 beta.2
+captures plus one separately labelled beta.1 diagnostic; headless results
+have no screenshot. The three previous test workflows were skipped.
+
+See [the method, exact evidence and limits](interrupted-recovery.md).
+This covers one abrupt JVM interruption during a prepared transaction,
+not physical power loss, disk failure, every interruption boundary or private
+full-pack parity.
 
 ## Passing public effective-stack follow-up
 
@@ -133,7 +179,7 @@ The in-game lifecycle result records three actual request/response payload pairs
 
 - The supplied Unyielding 1.0.15 snapshot matches the target versions, but live enabled pack order, exact live config/datapack bytes and complete installed mod hashes remain uncaptured. No live or TEST installation occurred, and no historical restriction was imported.
 - The complete Unyielding mod set has not been executed with this JAR. The modded runtime case is the explicitly identified fixture mod.
-- Dedicated reconnect, the optional manager channel, complete server/client process restart and both overlapping external reload orders passed on loopback TCP with fixed offline synthetic profiles. Internet latency, online authentication, proxies and clients without NeoForge were not tested. The graceful process restart is distinct from unit-tested persistence crash recovery.
+- Dedicated reconnect, the optional manager channel, complete server/client process restart and both overlapping external reload orders passed on loopback TCP with fixed offline synthetic profiles. Abrupt prepared-restoration recovery also passed in separate real server/client processes, preserving a prior selective disable. Internet latency, online authentication, proxies, clients without NeoForge, physical power loss, disk failure and other interruption boundaries were not tested.
 - Granular edits apply to supported direct entries. Tag edits affect the whole tag entry, and nested-reference edits affect the whole reference; per-member exclusions and safely cloned caller-specific paths are not implemented. Shared-child scope is shown before applying.
 - Rules are installation-scoped. Integrated worlds in one client installation share the manager configuration.
 - A nonblocking rollback copy issue remains: recipe overrides share a generic summary that includes `weight 0`. Recipes have no weight control; the actual operation is recipe disable/restore.

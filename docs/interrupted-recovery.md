@@ -1,6 +1,56 @@
 # Interrupted selective-source recovery
 
-## Scope prepared for hosted execution
+## Verified hosted result
+
+[Run 46934111275, attempt 1](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46934111275)
+passed at tested commit `2cb695a26c87964c28dae19100c18a8a69e5072b`.
+Runtime identities confirm Minecraft 1.21.1, NeoForge 21.1.249 and
+Java `21.0.13.1+2-LTS`, with the unchanged packaged beta.2 JAR below.
+The existing regression, dedicated-lifecycle and stack-precedence workflows
+were skipped. No previous passing case was rerun.
+
+The first server deliberately halted with code 73 during the real prepared
+restoration. Its normal server-stop hook did not run and the fixture hold did
+not time out. The coordinator observed the unchanged prepared journal,
+candidate empty rules and non-empty backup after exit. A fresh server JVM
+restored byte-identical prior disabled rules, removed the journal and recorded
+`rollback / startup-recovery` for that transaction. A fresh native client
+received the recovered restriction and later completed a new reviewed
+restoration successfully.
+
+| Observed state | Actual selected loot, 64 seeds × 3 rolls | Other source, 64 seeds | Both unrelated recipes |
+| --- | --- | --- | --- |
+| Original baseline | 138 diamonds, 54 emeralds | 64 diamonds | One diamond from echo shard; nine iron nuggets from iron ingot |
+| Committed disable and recovered state | 0 diamonds, 192 emeralds | 64 diamonds | Same loaded IDs, source hashes and assembled outputs |
+| Fresh restoration after recovery | 138 diamonds, 54 emeralds | 64 diamonds | Same on server and client |
+
+These deterministic counts compare actual generated loot; they are not
+probability estimates. The same-pool sibling JSON, unrelated table codec,
+unrelated recipe hashes and synthetic inventory hashes were preserved.
+
+The [one consolidated artifact](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46934111275/artifacts/15635679130)
+is `loot-recipe-manager-recovery-evidence-46934111275-attempt-1`.
+Its ZIP is 10,111,443 bytes, SHA-256
+`e0d96d9f2aa27242379384f063e444efebe4cd4f4a9ed63b146c34b0df755dd6`.
+All 227 file checksums matched after download. The manifest reports
+`newRecoveryChecksPassed:true` and no validation errors. The production
+archive contains no fixture classes/resources, world or player files.
+
+All twelve new native 1280×720 PNGs were visually reviewed. The held screen
+actually retained the preview with `Waiting for server...` and disabled
+Apply, without a success result. The next original shows native connection
+loss. New-process captures show the recovered weight-zero restriction,
+unchanged emerald sibling, original other source, loaded unrelated recipe,
+fresh restoration preview and final original weight 3. Native Minecraft
+notices remain in the originals; no captures were altered.
+
+The entire prior green stack artifact is preserved unchanged under
+`prior-green/46848893416-attempt-1/`, including its nested lifecycle and
+regression evidence. There are 71 PNGs in total: 70 scoped beta.2 captures
+and one separately labelled older beta.1 diagnostic. Previous headless
+checks still have logs/results and no screenshots.
+
+## Hosted method and scope
 
 This follow-up targets an uncovered case in the unchanged beta.2 JAR: recovery
 of a non-empty prior rule set after an abrupt server-process interruption during
@@ -76,5 +126,5 @@ boundary. Actual loot comparisons use 64 documented mixed seeds and are not
 probability estimates. The public fixture does not establish complete/private
 Unyielding parity, internet authentication or proxy compatibility.
 
-This document describes the prepared check. A pass requires a completed hosted
-run and inspection of its original artifact.
+No TEST/live installation, private full-pack data, paid runner, local
+build/test, default-branch change, merge or release was used.
