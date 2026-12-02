@@ -1,5 +1,14 @@
 # Verification status — 2026-12-02
 
+**December 2 UI follow-up: beta.3 is packaged; seven normal-size native captures,
+actual edits and ordinary reload completed in run 46939943914.** Its later
+failure was a fixture mouse-release callback after native Close. The fixed
+compact-only continuation is on the approved branch, but no Actions run has
+been created for it. Compact UI and compact rollback are still unverified.
+See [exact candidate, completed-stage evidence and launch blocker](world-visible-editor.md).
+All server-class bytes match beta.2; the following older full-JAR results
+retain their original beta.2 scope and are not relabelled beta.3 passes.
+
 Status: **beta.2 passed core, actual-server, native visual, dedicated lifecycle, public effective-stack precedence and interrupted selective-source recovery checks. Both overlapping-reload orders and abrupt prepared-restoration recovery passed. Complete live Unyielding compatibility remains unverified.**
 
 The authorized target is `WeepingAngeIs/zLoot-and-Recipe-Manager`, on isolated branch `codex/loot-recipe-manager-20261130`. Its base commit is `5816347e9524b6d4a358ccd3b1819b4a90a39b82`.

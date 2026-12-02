@@ -1,5 +1,47 @@
 # World-visible editor follow-up
 
+## Current checkpoint — December 2
+
+**The beta.3 UI fix is packaged and its normal-size native stages passed.
+Compact native verification is prepared but blocked at workflow launch.**
+
+Exact candidate: `Loot-and-Recipe-Manager-1.21.1-neoforge-0.1.0-beta.3.jar`,
+100,002 bytes, SHA-256
+`c18e960fa56acb1df7edd585f4ee2d3d7412d5b705300ee1adbf147627a0bdba`.
+The [existing evidence artifact](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46939943914/artifacts/15640116800)
+is `loot-recipe-manager-panel-evidence-46939943914-attempt-1`, ZIP
+12,849,100 bytes, SHA-256
+`f6a9bd311635abe1268f7d1d1a367f9255bad33cc706231381e7fb85a2fec0ed`.
+All 258 listed file checksums were verified after download. The seven completed
+normal originals were visually inspected. The eighth new frame is explicitly
+the later Close-helper failure diagnostic, not a passing compact result.
+
+The completed normal-size stages were tested at commit
+`6643d584dbfd1e2efbfa661219d387d5b77207d5` in run `46939943914`.
+Their 456×300 panel on the 640×360 GUI leaves 40.625% of the world outside its
+backing. Every sampled outside-world pixel remained identical in all six
+editor frames. Actual selected loot across 128 deterministic seeds / 384 rolls
+changed from 281 diamonds + 103 emeralds at weight 3 to 254 + 130 at weight 2,
+then 0 + 384 after selective disabling. The unrelated source still produced
+one diamond. The recipe restriction and persisted rule bytes survived ordinary
+reload. These samples compare actual behavior; they are not odds estimates.
+
+Compact continuation source is commit
+`b60a1d6a2c0b850b2ea2ed7c1475995cf7019003`. Trigger checkpoint
+`96f92b7de04444482b79fab3760524a48d7ef7cc` has the identical reviewed tree
+`f66f55cb4aa709bf7d321d8bca33bb302862bd13`. Both pushes reached the authorized
+branch, but no GitHub Actions run was returned for either commit at this
+checkpoint. The live workflow page still showed only the two prior runs.
+An unrelated app's queued check was not treated as an Actions job.
+
+The ordinary Git push fallback had no command-line credentials. The cloud
+browser was signed out, and the connected GitHub operations did not expose a
+new-run dispatch. No credentials were obtained, repository settings changed,
+default branch modified or old job rerun. This is a launch/access blocker,
+not an approval-review rejection. The next prerequisite is an authenticated
+launch path for this existing workflow on the approved isolated branch.
+No compact screenshot, compact rollback pass or green combined run is claimed.
+
 ## Audit and change
 
 The December 2 request requires the editor to keep the game world visible.
@@ -113,5 +155,7 @@ comparison is separately labelled; headless prior checks have no screenshot.
 
 No full-pack, internet/proxy, other-resolution or physical power-loss coverage
 is implied. No other mod, TEST/live installation, PC, default branch or release
-is changed. This file records the prepared check; results require completed
-hosted execution and original-artifact inspection.
+is changed. Normal-size results above are complete stages of a later-failed
+fixture run. The compact continuation still requires hosted execution and
+original-artifact inspection. All 23 server-class entries and every other
+non-UI packaged entry, except version metadata, match the verified beta.2 JAR.
