@@ -24,7 +24,7 @@ import java.util.List;
  * revision and preview validity when each request arrives.
  */
 public final class ManagerScreen extends Screen {
-    private static final int PAD = 16;
+    private static final int PAD = 12;
     private static final int TEXT = 0xFFE8EAF5;
     private static final int MUTED = 0xFFB8BED6;
     private static final int ACCENT = 0xFFD6C2FF;
@@ -38,6 +38,12 @@ public final class ManagerScreen extends Screen {
     private EditBox weight;
     private Button searchButton;
     private Button weightButton;
+    private int panelLeft;
+    private int panelTop;
+    private int panelWidth;
+    private int panelHeight;
+    private int bodyLeft;
+    private int bodyRight;
     private int bodyTop;
     private int bodyBottom;
     private int bodyWidth;
@@ -75,38 +81,46 @@ public final class ManagerScreen extends Screen {
         weight = null;
         searchButton = null;
         weightButton = null;
-        bodyWidth = Math.max(100, width - PAD * 2);
-        int toolbarY = 36;
+        // Keep substantial clear world space on every side, including 320x240.
+        // All backing is local to this panel; never dim or blur the whole world.
+        panelWidth = Math.min(width - 16, Math.min(456, Math.max(240, width - 64)));
+        panelHeight = Math.min(300, height - 48);
+        panelLeft = (width - panelWidth) / 2;
+        panelTop = (height - panelHeight) / 2;
+        bodyLeft = panelLeft + PAD;
+        bodyRight = panelLeft + panelWidth - PAD;
+        bodyWidth = bodyRight - bodyLeft;
+        int toolbarY = panelTop + 40;
 
         if (flag(view, "search", false)) {
-            search = addRenderableWidget(new EditBox(font, PAD, toolbarY,
+            search = addRenderableWidget(new EditBox(font, bodyLeft, toolbarY,
                     Math.max(60, bodyWidth - 66), 20, Component.literal("Item name or registry ID")));
             search.setMaxLength(100);
             search.setValue(string(view, "query", ""));
             search.setHint(Component.literal("Item name or namespace:item"));
             searchButton = addRenderableWidget(Button.builder(Component.literal("Search"), b -> search())
-                    .bounds(width - PAD - 60, toolbarY, 60, 20).build());
+                    .bounds(bodyRight - 60, toolbarY, 60, 20).build());
             toolbarY += 26;
             setInitialFocus(search);
         }
 
         if (view.has("weightInput") && view.get("weightInput").isJsonObject()) {
             JsonObject input = view.getAsJsonObject("weightInput");
-            int labelWidth = Math.min(90, bodyWidth / 3);
-            int buttonWidth = Math.min(112, bodyWidth / 2);
+            int labelWidth = Math.min(60, bodyWidth / 4);
+            int buttonWidth = Math.min(100, bodyWidth / 2);
             int fieldWidth = Math.max(36, bodyWidth - labelWidth - buttonWidth - 12);
-            weight = addRenderableWidget(new EditBox(font, PAD + labelWidth, toolbarY,
+            weight = addRenderableWidget(new EditBox(font, bodyLeft + labelWidth, toolbarY,
                     fieldWidth, 20, Component.literal("Relative weight")));
             weight.setMaxLength(10);
             weight.setFilter(s -> s.isEmpty() || s.chars().allMatch(Character::isDigit));
             weight.setValue(Long.toString(Math.max(0, number(input, "value", 1))));
             weightButton = addRenderableWidget(Button.builder(Component.literal("Preview weight"), b -> previewWeight())
-                    .bounds(width - PAD - buttonWidth, toolbarY, buttonWidth, 20).build());
+                    .bounds(bodyRight - buttonWidth, toolbarY, buttonWidth, 20).build());
             toolbarY += 26;
         }
 
         bodyTop = toolbarY;
-        bodyBottom = Math.max(bodyTop + 36, height - 34);
+        bodyBottom = panelTop + panelHeight - 34;
         int y = 8;
         String status = string(view, "status", "");
         if (!status.isBlank()) y = addText(status, y, ACCENT) + 7;
@@ -134,7 +148,7 @@ public final class ManagerScreen extends Screen {
             JsonObject action = element.getAsJsonObject();
             JsonObject request = object(action, "request");
             Button button = Button.builder(Component.literal(string(action, "label", "Continue")),
-                    b -> send(request)).bounds(PAD + 7, 0, bodyWidth - 22, 20).build();
+                    b -> send(request)).bounds(bodyLeft + 7, 0, bodyWidth - 22, 20).build();
             addWidget(button);
             contentWidgets.add(new PlacedWidget(button, y,
                     request != null && flag(action, "enabled", true)));
@@ -145,7 +159,7 @@ public final class ManagerScreen extends Screen {
         updatePositions();
 
         addRenderableWidget(Button.builder(Component.literal("Close"), b -> onClose())
-                .bounds(width - PAD - 60, height - 26, 60, 20).build());
+                .bounds(bodyRight - 60, panelTop + panelHeight - 26, 60, 20).build());
     }
 
     private int addText(String value, int y, int color) {
@@ -221,7 +235,16 @@ public final class ManagerScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(0, 0, width, height, 0xEE0B1020);
+        graphics.fill(panelLeft, panelTop, panelLeft + panelWidth, panelTop + panelHeight, 0xCC101827);
+        graphics.fill(panelLeft, panelTop, panelLeft + panelWidth, panelTop + 34, 0xB80D1424);
+        graphics.fill(panelLeft, panelTop + panelHeight - 30, panelLeft + panelWidth,
+                panelTop + panelHeight, 0xB80D1424);
+        graphics.fill(panelLeft, panelTop, panelLeft + panelWidth, panelTop + 1, 0xFFAE98DE);
+    }
+
+    @Override
+    protected void renderBlurredBackground(float partialTick) {
+        // This editor must keep the live world clear, regardless of menu-blur settings.
     }
 
     @Override
@@ -229,18 +252,17 @@ public final class ManagerScreen extends Screen {
         // In 1.21.1 Screen.render draws renderBackground before its registered
         // widgets. Run it once, first; a final super call would cover our text.
         super.render(graphics, mouseX, mouseY, partialTick);
-        String heading = font.plainSubstrByWidth(string(view, "title", "Loot and Recipe Manager"), width - PAD * 2);
-        graphics.drawString(font, heading, PAD, 12, TEXT, false);
-        graphics.drawString(font, "Server revision " + number(view, "version", 0), PAD, 24, MUTED, false);
-        if (weight != null) graphics.drawString(font, "Weight", PAD, weight.getY() + 6, MUTED, false);
-        graphics.fill(PAD, bodyTop, width - PAD, bodyBottom, 0xCC171E35);
+        String heading = font.plainSubstrByWidth(string(view, "title", "Loot and Recipe Manager"), bodyWidth);
+        graphics.drawString(font, heading, bodyLeft, panelTop + 10, TEXT, false);
+        graphics.drawString(font, "Server revision " + number(view, "version", 0), bodyLeft, panelTop + 22, MUTED, false);
+        if (weight != null) graphics.drawString(font, "Weight", bodyLeft, weight.getY() + 6, MUTED, false);
 
         updatePositions();
-        graphics.enableScissor(PAD, bodyTop, width - PAD, bodyBottom);
+        graphics.enableScissor(bodyLeft, bodyTop, bodyRight, bodyBottom);
         for (TextBlock block : text) {
             int y = bodyTop + block.offset() - (int) scroll;
             if (y + LINE >= bodyTop && y <= bodyBottom) {
-                graphics.drawString(font, block.line(), PAD + 8, y, block.color(), false);
+                graphics.drawString(font, block.line(), bodyLeft + 8, y, block.color(), false);
             }
         }
         for (PlacedWidget placed : contentWidgets) {
@@ -252,18 +274,18 @@ public final class ManagerScreen extends Screen {
             int viewport = bodyBottom - bodyTop;
             int handle = Math.max(14, viewport * viewport / Math.max(1, contentHeight));
             int position = bodyTop + (int) ((viewport - handle) * scroll / maximumScroll());
-            graphics.fill(width - PAD - 5, bodyTop + 2, width - PAD - 2, bodyBottom - 2, 0xFF303953);
-            graphics.fill(width - PAD - 5, position, width - PAD - 2, position + handle, 0xFFAE98DE);
+            graphics.fill(bodyRight - 5, bodyTop + 2, bodyRight - 2, bodyBottom - 2, 0xFF303953);
+            graphics.fill(bodyRight - 5, position, bodyRight - 2, position + handle, 0xFFAE98DE);
         }
 
-        String footer = localStatus.isBlank() ? "Scroll to review all details and actions" : localStatus;
-        graphics.drawString(font, font.plainSubstrByWidth(footer, Math.max(20, width - PAD * 2 - 68)),
-                PAD, height - 20, localStatus.isBlank() ? MUTED : ACCENT, false);
+        String footer = localStatus.isBlank() ? "Scroll to review" : localStatus;
+        graphics.drawString(font, font.plainSubstrByWidth(footer, Math.max(20, bodyWidth - 68)),
+                bodyLeft, panelTop + panelHeight - 20, localStatus.isBlank() ? MUTED : ACCENT, false);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-        if (mouseX >= PAD && mouseX <= width - PAD && mouseY >= bodyTop && mouseY <= bodyBottom) {
+        if (mouseX >= bodyLeft && mouseX <= bodyRight && mouseY >= bodyTop && mouseY <= bodyBottom) {
             scroll = Math.max(0, Math.min(maximumScroll(), scroll - vertical * 28));
             updatePositions();
             return true;
@@ -273,7 +295,7 @@ public final class ManagerScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (mouseY >= bodyTop && mouseY <= bodyBottom && mouseX >= PAD && mouseX <= width - PAD) {
+        if (mouseY >= bodyTop && mouseY <= bodyBottom && mouseX >= bodyLeft && mouseX <= bodyRight) {
             return super.mouseClicked(mouseX, mouseY, button);
         }
         // Scissoring is visual only: never allow clipped rows to receive an outside click.
@@ -347,7 +369,7 @@ public final class ManagerScreen extends Screen {
         private final JsonObject request;
 
         SourceRow(String title, String subtitle, JsonObject request) {
-            super(PAD + 7, 0, bodyWidth - 22, 20, Component.literal(title + ". " + subtitle));
+            super(bodyLeft + 7, 0, bodyWidth - 22, 20, Component.literal(title + ". " + subtitle));
             this.request = request == null ? null : request.deepCopy();
             List<FormattedCharSequence> fullTitle = font.split(Component.literal(title), getWidth() - 12);
             List<FormattedCharSequence> fullSubtitle = font.split(Component.literal(subtitle), getWidth() - 12);
@@ -362,7 +384,7 @@ public final class ManagerScreen extends Screen {
         @Override
         protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
             graphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(),
-                    isHoveredOrFocused() && active ? 0xFF3D3A5B : 0xFF262E47);
+                    isHoveredOrFocused() && active ? 0xEE3D3A5B : 0xD9262E47);
             if (isFocused()) {
                 graphics.fill(getX(), getY(), getX() + 2, getY() + getHeight(), ACCENT);
             }

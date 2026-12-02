@@ -25,6 +25,12 @@ public final class CompatibilityIdentity {
                 (KIND.equals("server")?"StackServerDriver":"DedicatedClientDriver"),false,CompatibilityIdentity.class.getClassLoader()),fixture));
         if(PHASE.startsWith("recovery-"))classes.add(checkClass(Class.forName("dev.anya.lootrecipe.compat."+
                 (KIND.equals("server")?"RecoveryServerDriver":"DedicatedClientDriver"),false,CompatibilityIdentity.class.getClassLoader()),fixture));
+        if(PHASE.equals("panel")){
+            classes.add(checkClass(Class.forName("dev.anya.lootrecipe.compat."+
+                    (KIND.equals("server")?"DedicatedServerDriver":"DedicatedClientDriver"),false,CompatibilityIdentity.class.getClassLoader()),fixture));
+            if(KIND.equals("addon-client"))classes.add(checkClass(Class.forName(
+                    "dev.anya.lootrecipe.compat.PanelVisualProbe",false,CompatibilityIdentity.class.getClassLoader()),fixture));
+        }
         d.add("fixtureJar",identity(fixture));
         boolean addon=!KIND.equals("bare-client");
         require(ModList.get().isLoaded("loot_recipe_manager")==addon,"Unexpected addon presence");
@@ -36,7 +42,7 @@ public final class CompatibilityIdentity {
                 classes.add(checkClass(Class.forName(name,false,CompatibilityIdentity.class.getClassLoader()),jar));
             if(KIND.equals("addon-client"))classes.add(checkClass(Class.forName("dev.anya.lootrecipe.client.ManagerScreen",false,CompatibilityIdentity.class.getClassLoader()),jar));
             d.add("productionJar",identity(jar));
-            if(PHASE.startsWith("recovery-"))classes.add(checkClass(Class.forName("dev.anya.lootrecipe.core.RuleStore",false,CompatibilityIdentity.class.getClassLoader()),jar));
+            if(PHASE.startsWith("recovery-")||PHASE.equals("panel"))classes.add(checkClass(Class.forName("dev.anya.lootrecipe.core.RuleStore",false,CompatibilityIdentity.class.getClassLoader()),jar));
             require(identity(jar).get("sha256").getAsString().equals(System.getenv("LRM_EXPECTED_SHA256")),"Production JAR differs from pre-launch digest");
         }else{
             require(CompatibilityIdentity.class.getClassLoader().getResource("dev/anya/lootrecipe/LootRecipeManager.class")==null,"Addon class remains on bare-client classpath");

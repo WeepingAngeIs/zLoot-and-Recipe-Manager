@@ -120,7 +120,7 @@ public final class ClientVisualSmoke {
                     RESULTS.get(scenarioIndex).getAsJsonObject().addProperty("sha256",
                             HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(captured))));
                     JsonObject contrast = measureTextContrast(captured, scenario,
-                            RESULTS.get(scenarioIndex).getAsJsonObject().get("bodyTop").getAsInt());
+                            RESULTS.get(scenarioIndex).getAsJsonObject());
                     RESULTS.get(scenarioIndex).getAsJsonObject().add("pixelContrast", contrast);
                     writeCaptureIndex(minecraft);
                     require(contrast.get("passed").getAsBoolean(),
@@ -212,6 +212,9 @@ public final class ClientVisualSmoke {
         result.addProperty("visibleBodyWidgets", bodyCount);
         result.addProperty("bodyTop", top);
         result.addProperty("bodyBottom", bottom);
+        for (String name : List.of("panelLeft", "panelTop", "panelWidth", "panelHeight", "bodyLeft", "bodyRight")) {
+            result.addProperty(name, integer(screen, name));
+        }
         result.addProperty("contentHeight", integer(screen, "contentHeight"));
         result.addProperty("scroll", decimal(screen, "scroll"));
         return result;
@@ -235,22 +238,26 @@ public final class ClientVisualSmoke {
     }
 
     /** Read-only pixel measurements on the native PNG, independent of widget geometry. */
-    private static JsonObject measureTextContrast(Path screenshot, Scenario scenario, int bodyTop) throws IOException {
+    private static JsonObject measureTextContrast(Path screenshot, Scenario scenario, JsonObject layout) throws IOException {
         BufferedImage image = ImageIO.read(screenshot.toFile());
         require(image != null && image.getWidth() >= scenario.width && image.getHeight() >= scenario.height,
                 "Native screenshot cannot be decoded at the expected GUI size");
         double scaleX = (double) image.getWidth() / scenario.width;
         double scaleY = (double) image.getHeight() / scenario.height;
-        double headerBackground = averageLuminance(image, scaleX, scaleY, 2, 2, 10, 10);
+        int left = layout.get("panelLeft").getAsInt(), top = layout.get("panelTop").getAsInt();
+        int bottom = top + layout.get("panelHeight").getAsInt();
+        int bodyLeft = layout.get("bodyLeft").getAsInt(), bodyRight = layout.get("bodyRight").getAsInt();
+        int bodyTop = layout.get("bodyTop").getAsInt();
+        double headerBackground = averageLuminance(image, scaleX, scaleY, left + 2, top + 3, left + 8, top + 8);
         JsonArray regions = new JsonArray();
-        regions.add(textRegion(image, scaleX, scaleY, "custom heading", 16, 12,
-                Math.min(scenario.width - 16, 280), 22, headerBackground));
-        regions.add(textRegion(image, scaleX, scaleY, "custom footer", 16, scenario.height - 20,
-                scenario.width - 84, scenario.height - 10, headerBackground));
+        regions.add(textRegion(image, scaleX, scaleY, "custom heading", bodyLeft, top + 10,
+                bodyRight, top + 20, headerBackground));
+        regions.add(textRegion(image, scaleX, scaleY, "custom footer", bodyLeft, bottom - 20,
+                bodyRight - 68, bottom - 10, headerBackground));
         if (!scenario.bottom) {
-            double panelBackground = averageLuminance(image, scaleX, scaleY, 18, bodyTop + 2, 21, bodyTop + 6);
-            regions.add(textRegion(image, scaleX, scaleY, "custom body status", 24, bodyTop + 8,
-                    scenario.width - 40, bodyTop + 18, panelBackground));
+            double panelBackground = averageLuminance(image, scaleX, scaleY, bodyLeft + 2, bodyTop + 2, bodyLeft + 5, bodyTop + 6);
+            regions.add(textRegion(image, scaleX, scaleY, "custom body status", bodyLeft + 8, bodyTop + 8,
+                    bodyRight - 12, bodyTop + 18, panelBackground));
         }
         boolean passed = true;
         for (var region : regions) passed &= region.getAsJsonObject().get("passed").getAsBoolean();

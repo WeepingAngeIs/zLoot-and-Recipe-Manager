@@ -46,6 +46,9 @@ public final class DedicatedServerDriver {
     });
     private JsonObject startup;
     private boolean completed;
+    private final JsonArray panelStates=new JsonArray();
+    private int panelReloadStart=-1;
+    private JsonObject panelBeforeReload;
     private static final class ReloadCase {
         final String id,order,beforeRules,beforeDisk;
         final int startCount;
@@ -148,7 +151,7 @@ public final class DedicatedServerDriver {
                 server.overworld().setDayTime(6000);
                 server.overworld().setWeatherParameters(6000,0,false,false);
                 startup=snapshot();
-                if(PHASE.equals("first"))check(ManagerService.get().rules().isEmpty(),"Fresh generated fixture starts with no manager overrides");
+                if(PHASE.equals("first")||PHASE.equals("panel"))check(ManagerService.get().rules().isEmpty(),"Fresh generated fixture starts with no manager overrides");
                 else{
                     JsonObject before=read("server-first.json").getAsJsonObject("finalState");
                     check(before.get("diskRulesSha256").getAsString().equals(startup.get("diskRulesSha256").getAsString()),"Rule file preserved byte-for-byte across full server JVM restart");
@@ -175,6 +178,7 @@ public final class DedicatedServerDriver {
                 }
             }
             progressReloadCase();
+            progressPanelReload();
         }catch(Exception failure){fail(failure);}
     }
     private void handle(JsonObject command)throws Exception{
@@ -182,12 +186,30 @@ public final class DedicatedServerDriver {
         require(id.matches("[a-z0-9-]+"),"Invalid command id");
         JsonObject reply=metadata();reply.addProperty("ok",true);
         switch(op){
+            case "panel_prepare_world" ->{
+                require(PHASE.equals("panel"),"World landmarks are restricted to the new UI fixture");
+                panelWorld();inventoryChecks();
+                panelState("baseline",snapshot());
+            }
+            case "panel_verify_weight" ->{
+                require(PHASE.equals("panel"),"Wrong panel phase");
+                JsonObject s=snapshot();
+                check(s.get("consistent").getAsBoolean()&&s.get("selectedWeight").getAsInt()==2
+                        &&s.get("recipeLoaded").getAsBoolean(),"Native weight apply preserves actual recipe and unrelated loot");
+                inventoryChecks();panelState("weight-applied",s);reply.add("state",s);
+            }
+            case "panel_arm_reload" ->{
+                require(PHASE.equals("panel")&&panelReloadStart<0&&ReloadWitness.ACTIVE.get()==0,"Panel reload cannot overlap other work");
+                panelBeforeReload=snapshot();check(panelBeforeReload.get("consistent").getAsBoolean(),"Settled state before native reload command");
+                panelReloadStart=ReloadWitness.STARTED.get();
+            }
             case "verify_disabled" ->{
                 JsonObject s=snapshot();
                 check(s.get("consistent").getAsBoolean()&&s.get("selectedWeight").getAsInt()==0&&!s.get("recipeLoaded").getAsBoolean(),"Dedicated server enforces both selected-source and recipe disables");
                 check(s.get("selectedDiamondCount").getAsInt()==0&&s.get("unrelatedDiamondCount").getAsInt()==1,"Actual loot removes only selected source, preserving unrelated source");
                 check(s.get("selectedEmeraldCount").getAsInt()==384,"Selected pool keeps three rolls across 128 deterministic samples");
                 inventoryChecks();reply.add("state",s);
+                if(PHASE.equals("panel"))panelState("source-and-recipe-disabled",s);
                 if(!Files.exists(path("original-backup.json"))){
                     // The first backup is sent by the client from the actual applied-view response.
                     require(command.has("backup"),"Missing original UI-issued backup");
@@ -198,6 +220,11 @@ public final class DedicatedServerDriver {
                 JsonObject s=snapshot();check(s.get("consistent").getAsBoolean()&&ManagerService.get().rules().isEmpty(),"Rollback restored original complete rule snapshot");
                 check(s.get("recipeLoaded").getAsBoolean()&&s.get("selectedWeight").getAsInt()==3&&s.get("selectedDiamondCount").getAsInt()>0,"Actual crafting and loot restored after restart rollback");
                 inventoryChecks();reply.add("state",s);
+                if(PHASE.equals("panel")){
+                    check(s.get("selectedDiamondCount").equals(startup.get("selectedDiamondCount"))
+                            &&s.get("selectedEmeraldCount").equals(startup.get("selectedEmeraldCount")),"Native backup rollback restores exact original loot sample");
+                    panelState("backup-restored",s);
+                }
             }
             case "revoke_admin","restore_admin","grant_bare","revoke_bare" ->{
                 String name=op.contains("bare")?"LRMCompatBare":"LRMCompatAdmin";
@@ -242,6 +269,49 @@ public final class DedicatedServerDriver {
                 server.getCommands().performPrefixedCommand(server.createCommandSourceStack(),"reload");
             }catch(Exception failure){c.gate.complete(null);fail(failure);}
         }));
+    }
+    private void panelWorld(){
+        var level=server.overworld();
+        var B=net.minecraft.world.level.block.Blocks.SMOOTH_STONE;
+        for(int x=-18;x<=18;x++)for(int z=-10;z<=25;z++){
+            var block=(Math.floorMod(x,4)==0||Math.floorMod(z,4)==0)
+                    ?net.minecraft.world.level.block.Blocks.STONE_BRICKS:B;
+            level.setBlockAndUpdate(new net.minecraft.core.BlockPos(x,63,z),block.defaultBlockState());
+        }
+        for(int side:List.of(-1,1)){
+            for(int z:List.of(8,14,20))for(int y=64;y<=69;y++)
+                level.setBlockAndUpdate(new net.minecraft.core.BlockPos(side*9,y,z),net.minecraft.world.level.block.Blocks.OAK_LOG.defaultBlockState());
+            for(int z=8;z<=20;z++)for(int y=64;y<=66;y++)
+                level.setBlockAndUpdate(new net.minecraft.core.BlockPos(side*10,y,z),
+                        (z%3==0?net.minecraft.world.level.block.Blocks.CYAN_CONCRETE:net.minecraft.world.level.block.Blocks.MOSSY_STONE_BRICKS).defaultBlockState());
+            for(int z=8;z<=20;z++)for(int x=side>0?8:-11;x<=(side>0?11:-8);x++)
+                level.setBlockAndUpdate(new net.minecraft.core.BlockPos(x,70,z),net.minecraft.world.level.block.Blocks.OAK_PLANKS.defaultBlockState());
+        }
+        for(int x=-10;x<=10;x++)for(int y=64;y<=67;y++)
+            level.setBlockAndUpdate(new net.minecraft.core.BlockPos(x,y,22),
+                    (x%4==0?net.minecraft.world.level.block.Blocks.QUARTZ_BLOCK:net.minecraft.world.level.block.Blocks.BRICKS).defaultBlockState());
+        ServerPlayer p=server.getPlayerList().getPlayerByName("LRMCompatAdmin");require(p!=null,"Panel actor missing");
+        p.setYRot(0);p.setXRot(10);p.teleportTo(0.5,64,0.5);
+        check(p.hasPermissions(2),"Native panel actor remains an ordinary level-2 operator");
+    }
+    private void panelState(String name,JsonObject state)throws Exception{
+        JsonObject record=metadata();record.addProperty("stage",name);record.add("state",state.deepCopy());panelStates.add(record);
+        JsonObject d=metadata();d.add("states",panelStates);d.addProperty("scope","Original disposable native-panel fixture; actual server loot/crafting and persisted rules");
+        write("panel-server-states.json",d);
+    }
+    private void progressPanelReload()throws Exception{
+        if(!PHASE.equals("panel")||panelReloadStart<0||ReloadWitness.STARTED.get()<=panelReloadStart
+                ||ReloadWitness.ACTIVE.get()!=0||ManagerService.get().busy())return;
+        var f=ReloadWitness.LAST;
+        if(f==null||!f.isDone())return;
+        check(!f.isCompletedExceptionally()&&!f.isCancelled(),"Native client /reload completed successfully");
+        JsonObject state=snapshot();
+        check(state.get("consistent").getAsBoolean()&&state.get("rulesHash").equals(panelBeforeReload.get("rulesHash"))
+                &&state.get("diskRulesSha256").equals(panelBeforeReload.get("diskRulesSha256")),"Ordinary reload preserves saved and actual restrictions");
+        check(ReloadWitness.STARTED.get()-panelReloadStart==1,"One native reload body for the UI refresh check");
+        inventoryChecks();panelState("native-reload",state);
+        JsonObject d=metadata();d.addProperty("passed",true);d.addProperty("nativeReloadCalls",1);d.add("state",state);
+        write("panel-reloaded.json",d);panelReloadStart=-1;
     }
     private void progressReloadCase()throws Exception{
         ReloadCase c=currentCase;if(c==null)return;

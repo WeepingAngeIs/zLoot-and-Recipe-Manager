@@ -43,6 +43,7 @@ public final class DedicatedClientDriver {
     private static volatile Throwable asynchronousFailure;
     private static final AtomicBoolean CAPTURE_DONE=new AtomicBoolean();
     private static Throwable terminalFailure;
+    private static long panelSettledAt;
     private DedicatedClientDriver(){}
     private static void check(boolean b,String s){require(b,s);CHECKS.add(s);}
     private static void add(String name,Action a,Condition c){STEPS.add(new Step(name,a,c));}
@@ -108,6 +109,7 @@ public final class DedicatedClientDriver {
         MC.disconnect(new TitleScreen());
     }
     private static void buildPlan(){
+        if(PHASE.equals("panel")){panelPlan();return;}
         if(PHASE.startsWith("recovery-")){recoveryPlan();return;}
         if(PHASE.equals("stack")){stackPlan();return;}
         if(PHASE.equals("noaddon")){barePlan();return;}
@@ -183,6 +185,128 @@ public final class DedicatedClientDriver {
         instant("Stack comparison preserved client inventory",()->check(initialInventory.equals(inventory()),"All stack transitions preserved the synthetic inventory"));
         instant("Graceful stack client departure",DedicatedClientDriver::disconnect);
         add("Stack client departed",()->{},()->MC.level==null&&MC.getConnection()==null);
+    }
+    private static void panelPlan(){
+        control("panel_prepare_world",JsonObject::new);
+        instant("Prepare original native-world comparison",()->{
+            MC.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
+            MC.getTutorial().setStep(net.minecraft.client.tutorial.TutorialSteps.NONE);
+            MC.getToasts().clear();
+            MC.player.setYRot(0);MC.player.yRotO=0;MC.player.setXRot(10);MC.player.xRotO=10;
+            panelSettledAt=System.nanoTime();
+        });
+        add("Receive courtyard chunks and settle the real camera",()->{},()->System.nanoTime()-panelSettledAt>3_000_000_000L
+                &&Math.abs(MC.player.getX()-0.5)<0.1&&Math.abs(MC.player.getY()-64)<0.1);
+        capture("00-normal-world","Original dedicated-world baseline before opening the editor at 1280x720, GUI 640x360");
+        open();
+        add("Native search typing and click",()->{nativeInput("search","minecraft:diamond");click("Search");},()->response("search",false));
+        capture("01-normal-search","Actual server search in the compact panel with unchanged world visible around it");
+        add("Open native item row",()->clickRow("Diamond. minecraft:diamond"),()->response("sources",false));
+        query("Selected original fixture pool",request("pool","source",TABLE,"pool","0"),"pool");
+        capture("02-normal-pool","Actual same-pool server rows at normal GUI size; clear world margins");
+        add("Native selected-entry navigation",()->clickRow("minecraft:diamond."),()->response("entry",false));
+        add("Native weight input and preview click",()->{nativeInput("weight","2");click("Preview weight");},()->response("preview",false));
+        capture("03-normal-weight-preview","Long actual weight preview wraps inside local backing before native scrolling to Apply");
+        apply(false);control("panel_verify_weight",JsonObject::new);
+        disableSource();
+        query("Normal disabled source view",request("entry","source",TABLE,"path",ENTRY),"entry");
+        capture("04-normal-source-disabled","Verified selective disable after native preview/apply at normal size");
+        query("Normal recipe toggle",request("recipe","source",RECIPE),"recipe");
+        action("Preview disable recipe","preview",false);apply(false);
+        query("Normal disabled recipe view",request("recipe","source",RECIPE),"recipe");
+        instant("Native recipe state agrees with actual client",()->check(!recipePresent(),"Real client recipe set removed only the requested fixture recipe"));
+        capture("05-normal-recipe-disabled","Actual recipe toggle synchronized over the dedicated connection");
+        control("verify_disabled",()->{JsonObject d=new JsonObject();d.addProperty("backup",originalBackup);return d;});
+        control("panel_arm_reload",JsonObject::new);
+        add("Ordinary native operator reload",()->MC.getConnection().sendCommand("reload"),
+                ()->Files.exists(path("panel-reloaded.json")));
+        query("Settled editor after native reload",request("entry","source",TABLE,"path",ENTRY),"entry");
+        instant("Reloaded client stays synchronized",()->check(!recipePresent()&&view().toString().contains("disabled by manager"),"Actual native view and recipe set preserve restrictions after reload"));
+        capture("06-normal-reloaded","Real server view after ordinary successful reload; UI remains usable and world remains clear");
+        instant("Close through the native control",()->click("Close"));
+        add("Native close returns to world",()->{},()->MC.screen==null);
+        add("Resize native GLFW window to compact size",()->{
+            org.lwjgl.glfw.GLFW.glfwSetWindowSize(MC.getWindow().getWindow(),640,480);
+            MC.options.guiScale().set(2);MC.resizeDisplay();panelSettledAt=System.nanoTime();
+        },()->MC.getWindow().getGuiScaledWidth()==320&&MC.getWindow().getGuiScaledHeight()==240
+                &&System.nanoTime()-panelSettledAt>2_000_000_000L);
+        capture("07-compact-world","Original native 640x480 world baseline, GUI 320x240, before reopening the editor");
+        open();query("Compact pool",request("pool","source",TABLE,"pool","0"),"pool");
+        instant("Native compact pool scrolling",()->scrollToRow("minecraft:emerald."));
+        capture("08-compact-pool","Native compact same-pool rows remain readable with both siblings and visible world");
+        add("Native compact source row click",()->clickRow("minecraft:diamond."),()->response("entry",false));
+        capture("09-compact-weight-entry","Actual weight input and buttons fit at compact GUI size");
+        add("Native compact weight typing and preview",()->{nativeInput("weight","2");click("Preview weight");},()->response("preview",false));
+        instant("Clipped apply and stale focus are safe",()->{
+            Button apply=findButton("Apply reviewed change");
+            check(!apply.active,"Apply starts unavailable while its full control is outside the review viewport");
+            check(MC.screen.getFocused()==null,"Async preview does not inherit weight-input focus");
+            MC.screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER,0,0);
+            check(!(Boolean)field(MC.screen,"busy"),"Enter on a fresh preview does not silently apply");
+            int left=((Number)field(MC.screen,"bodyLeft")).intValue();
+            check(!MC.screen.mouseClicked(left-2,MC.screen.height/2.0,0),"Outside-panel click cannot activate clipped body controls");
+        });
+        capture("10-compact-weight-preview-top","Compact long preview before scrolling; hidden Apply cannot receive native Enter or outside clicks");
+        instant("Native wheel reaches full compact actions",DedicatedClientDriver::scrollBottom);
+        capture("11-compact-weight-preview-bottom","Readable final preview and fully visible Apply after native scrolling");
+        action("Search items","search",false);
+        action("Backups / rollback","backups",false);
+        add("Choose original backup through native row",()->clickRow(originalBackup+".json"),()->response("preview",false));
+        capture("12-compact-rollback-preview","Actual original backup chosen from the server list with native click at compact size");
+        instant("Scroll compact rollback to reviewed action",DedicatedClientDriver::scrollBottom);
+        capture("13-compact-rollback-bottom","Complete compact rollback action is readable and clickable after review");
+        apply(false);
+        query("Restored compact source",request("entry","source",TABLE,"path",ENTRY),"entry");
+        instant("Native rollback restored actual client recipe and preserved inventory",()->{
+            check(recipePresent(),"Real client recipe returns after validated backup rollback");
+            check(view().toString().contains("original datapack behavior"),"Actual source response reports original behavior after rollback");
+            check(initialInventory.equals(inventory()),"Native editor changes did not grant or consume inventory items");
+        });
+        capture("14-compact-restored","Exact candidate's native backup rollback restored the actual source and recipe");
+        control("verify_restored",JsonObject::new);control("finish_phase",JsonObject::new);
+        instant("Native compact Close",()->click("Close"));
+        add("Compact close returns to actual world",()->{},()->MC.screen==null);
+        capture("15-compact-closed","Original connected world after native Close at compact size");
+        instant("Graceful panel fixture departure",DedicatedClientDriver::disconnect);
+        add("Panel client departed",()->{},()->MC.level==null&&MC.getConnection()==null);
+    }
+    private static Button findButton(String label){
+        for(var child:MC.screen.children())if(child instanceof Button b&&b.getMessage().getString().equals(label))return b;
+        throw new IllegalStateException("Native button missing: "+label);
+    }
+    private static void nativeInput(String name,String value)throws Exception{
+        EditBox box=(EditBox)field(MC.screen,name);require(box!=null,"Native input missing");
+        double x=box.getX()+box.getWidth()/2.0,y=box.getY()+box.getHeight()/2.0;
+        check(MC.screen.mouseClicked(x,y,0),"Native input click accepted: "+name);MC.screen.mouseReleased(x,y,0);mouseClicks++;
+        MC.screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_END,0,0);
+        int length=box.getValue().length();
+        for(int i=0;i<length;i++)MC.screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE,0,0);
+        for(char c:value.toCharArray())check(MC.screen.charTyped(c,0),"Native typed character accepted: "+name);
+        check(box.getValue().equals(value),"Native text input contains the intended value");
+    }
+    private static AbstractWidget scrollToRow(String text)throws Exception{
+        require(isManagerScreen(),"Native row navigation requires the actual screen");
+        MC.screen.mouseScrolled(MC.screen.width/2.0,MC.screen.height/2.0,0,10000);
+        AbstractWidget row=null;
+        for(var child:MC.screen.children())if(child instanceof AbstractWidget w&&w.getClass().getSimpleName().equals("SourceRow")
+                &&w.getMessage().getString().contains(text)){row=w;break;}
+        require(row!=null,"Actual source row missing: "+text);
+        int top=((Number)field(MC.screen,"bodyTop")).intValue(),bottom=((Number)field(MC.screen,"bodyBottom")).intValue();
+        for(int i=0;i<400&&(!row.visible||row.getY()<top||row.getY()+row.getHeight()>bottom);i++)
+            MC.screen.mouseScrolled(MC.screen.width/2.0,MC.screen.height/2.0,0,-1);
+        require(row.active&&row.visible&&row.getY()>=top&&row.getY()+row.getHeight()<=bottom,"Native row is not fully reachable");
+        return row;
+    }
+    private static void clickRow(String text)throws Exception{
+        previousView=currentView();AbstractWidget row=scrollToRow(text);
+        double x=row.getX()+row.getWidth()/2.0,y=row.getY()+row.getHeight()/2.0;
+        check(MC.screen.mouseClicked(x,y,0),"Native row mouse click accepted: "+text);
+        MC.screen.mouseReleased(x,y,0);mouseClicks++;
+    }
+    private static void scrollBottom()throws Exception{
+        check(MC.screen.mouseScrolled(MC.screen.width/2.0,MC.screen.height/2.0,0,-10000),"Native preview scroll accepted");
+        Button apply=findButton("Apply reviewed change");
+        check(apply.active&&apply.visible,"Reviewed Apply is fully reachable after scrolling");
     }
     private static void recoveryPlan(){
         open();
@@ -488,6 +612,7 @@ public final class DedicatedClientDriver {
         d.addProperty("integratedServer",MC.getSingleplayerServer()!=null);d.addProperty("normalReconnectCompleted",normalReconnected);
         d.addProperty("guiWidth",MC.getWindow().getGuiScaledWidth());d.addProperty("guiHeight",MC.getWindow().getGuiScaledHeight());
         JsonObject v=currentView();if(v!=null){d.add("serverRevision",v.get("version"));d.add("viewMode",v.get("mode"));d.addProperty("viewSha256",hash(v.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));}
+        if(PHASE.equals("panel")&&terminalFailure==null)d.add("nativePanelProof",PanelVisualProbe.inspect(p,MC.screen));
         CAPTURES.add(d);writePartial(false,null);captureId=null;
     }
     private static void writePartial(boolean passed,Throwable failure)throws Exception{
