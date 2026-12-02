@@ -43,6 +43,13 @@ The matching regression bundle separately records 34 passing unit tests and the 
 
 ## Dedicated follow-up and correction
 
+A separate [public effective-stack fixture](stack-precedence.md) is prepared
+for the next meaningful gap: layered recipe/loot precedence, tag merge/replace,
+conditional top resources and comparison after safe reload in real server and
+client processes. It pins the unchanged beta.2 candidate and reuses the complete
+green evidence above. No result is claimed until its new hosted run completes;
+this does not establish private or full-pack Unyielding parity.
+
 The first dedicated run, [46835339044](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46835339044), verified native edits, actual loot/crafting, normal TCP reconnect and permission denial, then exposed a fixture deadlock. Vanilla reload waits inside a server tick while pumping tasks; the original tick-only control reader could not acknowledge its own held reload. The revised fixture posts server-thread observation tasks independently and bounds its artificial hold to 25 seconds. The original captures remain diagnostic evidence with their own run identity.
 
 The revised run, [46836135730](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46836135730), reproduced an actual inconsistent result in the unchanged beta.1 JAR. After two overlapping resource reloads and the fixture's timed release, the manager reported success and saved relative weight 1, while the actual selected loot entry remained weight 0. The report records `consistent:false`, `fixtureGateTimedOut:true`, and two native reload invocations. The NeoForge data-map reload also reported a null prepared result. The exact reproduction is retained in [its named original evidence artifact](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46836135730/artifacts/15581229366). No full dedicated compatibility pass is claimed for either run.

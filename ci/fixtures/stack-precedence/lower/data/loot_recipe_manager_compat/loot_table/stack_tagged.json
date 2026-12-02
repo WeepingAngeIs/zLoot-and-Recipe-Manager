@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:tag",
+          "name": "loot_recipe_manager_compat:stack_members",
+          "expand": true,
+          "weight": 2
+        }
+      ]
+    }
+  ]
+}

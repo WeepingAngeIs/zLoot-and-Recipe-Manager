@@ -10,7 +10,8 @@ public final class CompatibilityFixture {
             CompatFiles.guard();
             CompatibilityIdentity.verify();
             if(CompatFiles.KIND.equals("server"))
-                Class.forName("dev.anya.lootrecipe.compat.DedicatedServerDriver").getConstructor().newInstance();
+                Class.forName("dev.anya.lootrecipe.compat."+(CompatFiles.PHASE.equals("stack")
+                        ?"StackServerDriver":"DedicatedServerDriver")).getConstructor().newInstance();
         } catch(Exception e){throw new IllegalStateException("Hosted compatibility setup failed",e);}
     }
 }

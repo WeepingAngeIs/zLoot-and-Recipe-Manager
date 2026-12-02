@@ -29,6 +29,7 @@ public final class DedicatedClientDriver {
     private static final Minecraft MC=Minecraft.getInstance();
     private static final List<Step> STEPS=new ArrayList<>();
     private static final JsonArray CHECKS=new JsonArray(),CAPTURES=new JsonArray(),PLANNED=new JsonArray();
+    private static final JsonArray STACK_STATES=new JsonArray();
     private static final List<String> SYSTEM_MESSAGES=new ArrayList<>();
     private static final long STARTED=System.nanoTime();
     private static int index=-1,controlNumber,requestCount,openCount,mouseClicks,receivedViews;
@@ -107,6 +108,7 @@ public final class DedicatedClientDriver {
         MC.disconnect(new TitleScreen());
     }
     private static void buildPlan(){
+        if(PHASE.equals("stack")){stackPlan();return;}
         if(PHASE.equals("noaddon")){barePlan();return;}
         if(PHASE.equals("restart")){restartPlan();return;}
         require(PHASE.equals("edit"),"Unknown client phase");
@@ -163,6 +165,80 @@ public final class DedicatedClientDriver {
         instant("Leave rules for a new server process",()->check(initialInventory.equals(inventory()),"No client inventory change during edit/reconnect/reload cases"));
         instant("Graceful client departure",DedicatedClientDriver::disconnect);
         add("Departed",()->{},()->MC.level==null&&MC.getConnection()==null);
+    }
+    private static void stackPlan(){
+        open();
+        stackState("upper-wins",0);
+        int ordinal=1;
+        for(String stage:List.of("unchanged-reload","lower-wins","conditional-top","restored-upper")){
+            control("stack_transition",()->{JsonObject d=new JsonObject();d.addProperty("stage",stage);return d;});
+            stackState(stage,ordinal++);
+        }
+        instant("Persist actual client stack observations",()->{
+            JsonObject d=metadata();d.add("states",STACK_STATES);d.addProperty("directServerBridgeUsed",false);
+            d.addProperty("viewInjectionUsed",false);write("client-stack-observations.json",d);
+        });
+        control("stack_finish",JsonObject::new);
+        instant("Stack comparison preserved client inventory",()->check(initialInventory.equals(inventory()),"All stack transitions preserved the synthetic inventory"));
+        instant("Graceful stack client departure",DedicatedClientDriver::disconnect);
+        add("Stack client departed",()->{},()->MC.level==null&&MC.getConnection()==null);
+    }
+    private static void stackState(String stage,int ordinal){
+        String prefix=String.format(java.util.Locale.ROOT,"%02d",ordinal);
+        query("Stack recipe provenance "+stage,request("recipe","source",RECIPE),"recipe");
+        instant("Actual synchronized recipe and winning provenance "+stage,()->{
+            JsonObject expected=read("stack-state-"+stage+".json");
+            String lines=view().toString(),winner=expected.get("winner").getAsString();
+            var resource=expected.getAsJsonObject("effective").getAsJsonObject("resources").getAsJsonObject("recipe");
+            check(lines.contains("Selected source pack: "+winner)&&lines.contains(resource.get("canonicalSha256").getAsString()),"Real recipe screen shows winning pack and original JSON hash: "+stage);
+            check(view().get("version").getAsLong()>=expected.get("serverRevision").getAsLong(),"Client recipe view belongs to the settled server generation");
+            boolean conditional=stage.equals("conditional-top");
+            check(recipePresent()!=conditional,"Client recipe existence follows the effective stack: "+stage);
+            var input=net.minecraft.world.item.crafting.CraftingInput.of(1,1,List.of(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ECHO_SHARD)));
+            var match=MC.getConnection().getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING,input,MC.level);
+            String output="absent";int count=0;
+            if(conditional){
+                check(match.isEmpty()&&lines.contains("Loaded recipe: false")&&lines.contains("original datapack behavior"),"Client does not resurrect the lower recipe when top load condition is false");
+            }else{
+                check(match.isPresent()&&match.get().id().equals(ResourceLocation.parse(RECIPE)),"Client crafting lookup selects the effective recipe");
+                var result=match.orElseThrow().value().assemble(input,MC.level.registryAccess());
+                output=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(result.getItem()).toString();count=result.getCount();
+                boolean lower=stage.equals("lower-wins");
+                check(output.equals(lower?"minecraft:diamond":"minecraft:emerald")&&count==(lower?1:2),"Client assembled output/count agree with selected priority");
+            }
+            check(output.equals(expected.getAsJsonObject("actualBehavior").get("craftingOutput").getAsString())
+                    &&count==expected.getAsJsonObject("actualBehavior").get("craftingCount").getAsInt(),"Actual server and client crafting agree after reload");
+            JsonObject observed=metadata();observed.addProperty("stage",stage);observed.addProperty("winningPack",winner);
+            observed.addProperty("serverEffectiveDigest",expected.get("effectiveDigest").getAsString());
+            observed.addProperty("clientCraftingOutput",output);observed.addProperty("clientCraftingCount",count);
+            observed.addProperty("recipeViewSha256",hash(view().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            STACK_STATES.add(observed);
+        });
+        capture(prefix+"-"+stage+"-recipe","Real connected client recipe, selected pack/hash and synchronized result after "+stage);
+        query("Stack loot provenance "+stage,request("entry","source",TABLE,"path",ENTRY),"entry");
+        instant("Winning loot screen "+stage,()->{
+            JsonObject expected=read("stack-state-"+stage+".json");
+            var resource=expected.getAsJsonObject("effective").getAsJsonObject("resources").getAsJsonObject("loot_table");
+            String lines=view().toString();
+            check(lines.contains("Selected source pack: "+expected.get("winner").getAsString())&&lines.contains(resource.get("canonicalSha256").getAsString()),"Real loot screen agrees with winning resource and original hash: "+stage);
+            check(lines.contains("Relative weight: "+(stage.equals("lower-wins")||stage.equals("conditional-top")?3:1)),"Real loot view follows the winning weight");
+            STACK_STATES.get(STACK_STATES.size()-1).getAsJsonObject().addProperty("lootViewSha256",hash(lines.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        });
+        capture(prefix+"-"+stage+"-loot","Real server-authoritative loot source and winning pack after "+stage+"; logs separately verify actual generated loot");
+        query("Effective tag after stack reload "+stage,request("entry","source",ID+":stack_tagged","path",ENTRY),"entry");
+        instant("Actual synchronized tag membership "+stage,()->{
+            Set<String> members=new TreeSet<>();
+            net.minecraft.core.registries.BuiltInRegistries.ITEM.getTag(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM,ResourceLocation.parse(ID+":stack_members")))
+                    .ifPresent(holders->holders.forEach(holder->members.add(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(holder.value()).toString())));
+            Set<String> expected=stage.equals("conditional-top")?Set.of("minecraft:gold_ingot"):Set.of("minecraft:diamond","minecraft:emerald","minecraft:iron_ingot");
+            check(members.equals(expected),"Actual client tag registry matches server merge/replace result: "+stage);
+            check(view().toString().contains(members.size()+" loaded members"),"Server entry screen reports the current resolved tag size");
+            check(initialInventory.equals(inventory()),"No inventory changes during effective-stack inspection");
+            JsonObject observed=STACK_STATES.get(STACK_STATES.size()-1).getAsJsonObject();
+            observed.add("clientTagMembers",GSON.toJsonTree(members));observed.addProperty("tagViewSha256",hash(view().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            observed.addProperty("passed",true);
+        });
+        capture(prefix+"-"+stage+"-tag","Current merged/replaced tag shown on the native screen and independently checked in client registries after "+stage);
     }
     private static void restartPlan(){
         instant("New process retains recipe restriction",()->{

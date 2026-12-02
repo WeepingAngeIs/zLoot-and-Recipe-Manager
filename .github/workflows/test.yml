@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   verify:
-    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[compat-only]') }}
+    if: ${{ github.event_name != 'push' || (!contains(github.event.head_commit.message, '[compat-only]') && !contains(github.event.head_commit.message, '[stack-only]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:

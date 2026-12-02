@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:emerald",
+    {
+      "id": "loot_recipe_manager_compat:optional_missing",
+      "required": false
+    }
+  ]
+}

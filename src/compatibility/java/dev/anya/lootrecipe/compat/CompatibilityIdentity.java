@@ -21,6 +21,8 @@ public final class CompatibilityIdentity {
         d.addProperty("javaRuntimeVersion",System.getProperty("java.runtime.version"));
         Path fixture=Path.of(System.getProperty("lrm.compat.expectedFixture")).toRealPath();
         checkMod(ID,fixture);classes.add(checkClass(CompatibilityFixture.class,fixture));classes.add(checkClass(CompatibilityIdentity.class,fixture));
+        if(PHASE.equals("stack"))classes.add(checkClass(Class.forName("dev.anya.lootrecipe.compat."+
+                (KIND.equals("server")?"StackServerDriver":"DedicatedClientDriver"),false,CompatibilityIdentity.class.getClassLoader()),fixture));
         d.add("fixtureJar",identity(fixture));
         boolean addon=!KIND.equals("bare-client");
         require(ModList.get().isLoaded("loot_recipe_manager")==addon,"Unexpected addon presence");
