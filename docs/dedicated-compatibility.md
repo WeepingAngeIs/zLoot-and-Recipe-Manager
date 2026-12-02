@@ -63,6 +63,12 @@ source commit, Actions run, process identity and archive identity in its report.
 Headless results have no screenshot. A failed or incomplete scenario is retained
 as partial diagnostic evidence and is not reported as a pass.
 
-This document describes the fixture, not a passing run. Consult the artifact's
-manifest and reports for observed outcomes. It does not prove a complete live
-Unyielding mod set, online authentication, internet latency or proxy compatibility.
+[Run 46838468944, attempt 1](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46838468944)
+passed every new dedicated check at commit
+`227747bd619d34ff5c3b800259d6daa61820bac8`. Its
+[named consolidated artifact](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46838468944/artifacts/15584140788)
+contains 16 new dedicated originals and the unchanged matching regression bundle.
+Neither artificial reload hold timed out. Consult `verification-status.md` and
+the artifact's manifest/reports for exact identities and outcomes. This loopback
+fixture does not prove a complete live Unyielding mod set, online authentication,
+internet latency, proxy compatibility or clients without NeoForge.

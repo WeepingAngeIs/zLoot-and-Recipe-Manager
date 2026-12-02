@@ -1,6 +1,6 @@
 # Verification status — 2026-12-02
 
-Status: **beta.2 passed its fresh core, actual-server and native visual regression checks. Dedicated lifecycle verification of the overlapping-reload correction is pending. Complete live Unyielding compatibility remains unverified.**
+Status: **beta.2 passed fresh core, actual-server, native visual and dedicated lifecycle checks, including both overlapping-reload orders. Complete live Unyielding compatibility remains unverified.**
 
 The authorized target is `WeepingAngeIs/zLoot-and-Recipe-Manager`, on isolated branch `codex/loot-recipe-manager-20261130`. Its base commit is `5816347e9524b6d4a358ccd3b1819b4a90a39b82`.
 
@@ -10,7 +10,36 @@ The user explicitly authorized the prepared public source push to the named isol
 
 [Run 46837443554, attempt 1](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46837443554), at commit `6f9f7b319f015493acbce3a9316eacfe08e4ce24`, passed 34 unit tests (no failures, errors or skips), the actual server scenario, seven separate layout captures and twenty integrated-world captures. These are fresh results for the changed production binary; none of the older beta.1 visual captures were attributed to beta.2.
 
-Candidate: `Loot-and-Recipe-Manager-1.21.1-neoforge-0.1.0-beta.2.jar`, 99,765 bytes, SHA-256 `1508f0b67ad5239c0de6ff87b58c79e77ec633171d1349730ca23df72c15b37d`. The [named regression artifact](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46837443554/artifacts/15582308224) passed all packaged-runtime and evidence validation gates. Its 62 file checksums matched after download. Headless results have no screenshot; the 27 original native captures retain their separate layout/integrated-world scopes. The dedicated workflow is now pinned to this completed matching bundle and will reuse it unchanged.
+Candidate: `Loot-and-Recipe-Manager-1.21.1-neoforge-0.1.0-beta.2.jar`, 99,765 bytes, SHA-256 `1508f0b67ad5239c0de6ff87b58c79e77ec633171d1349730ca23df72c15b37d`. The [named regression artifact](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46837443554/artifacts/15582308224) passed all packaged-runtime and evidence validation gates. Its 62 file checksums matched after download. Headless results have no screenshot; the 27 original native captures retain their separate layout/integrated-world scopes. The dedicated workflow reused this completed matching bundle unchanged.
+
+## Passing dedicated compatibility evidence
+
+| Field | Verified value |
+| --- | --- |
+| Dedicated run | [46838468944, attempt 1](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46838468944) |
+| Tested source commit | `227747bd619d34ff5c3b800259d6daa61820bac8` |
+| Production candidate | The exact beta.2 JAR and SHA-256 above, loaded from its archive |
+| Runtime target | Minecraft 1.21.1, NeoForge 21.1.249, Java 21 (hosted Temurin 21.0.13.1+2-LTS) |
+| Consolidated artifact | [loot-recipe-manager-dedicated-evidence-46838468944-attempt-1](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46838468944/artifacts/15584140788) |
+| Artifact ZIP SHA-256 | `60709ed33a236b3442288befa9b29b586df6f4f2bee96d6194c609b3f17852de` |
+
+The run and all configured steps passed. The artifact reports `newDedicatedChecksPassed:true` and no validation errors. All 125 file checksums matched after download. The candidate contains no fixture classes/resources, worlds or player files. Only original public fixture inputs were used; no private current server data was read or included.
+
+| Requested check | Observed result |
+| --- | --- |
+| Dedicated editor and normal reconnect | Native search, same-pool navigation, source disable and recipe disable used actual client/server payloads over loopback TCP. A normal disconnect and new connection preserved restrictions and synchronized recipes. No direct server bridge or injected view was used in these dedicated scenes. |
+| Permissions | Actual permission revocation rejected the request with the level-2 requirement while retaining the ordinary connection. Synthetic inventory hashes remained unchanged. |
+| External reload first | The edit was rejected before persistence changed. Only one native reload body ran; selected weight stayed 0, the recipe stayed disabled, unrelated loot remained available, and editing unlocked afterward. |
+| Manager edit first | The edit completed with selected weight 2; the concurrent external reload was rejected with a retry message. Only one native reload body ran. Saved rules, loaded loot, crafting and the settled client view agreed. |
+| Full process restart | The first dedicated server stopped normally. A different server JVM loaded byte-identical persisted overrides; a fresh addon client JVM received the restricted source and recipe state. |
+| Optional client | A separate NeoForge client without the manager JAR connected successfully. Both archive/class absence and the missing optional channel were verified. Server rules stayed active; the admin command displayed the optional-client guidance. |
+| Rollback after restart | A real client preview/apply restored the original backup. Actual crafting, loot, client recipe state and editor availability were restored without a pending journal. |
+
+Neither controlled reload hold timed out. Actual loot checks used 128 documented deterministic seeds and three rolls: source disable yielded 0 selected diamonds; the weight-2 case yielded 254 diamonds and 130 emeralds; rollback restored the original 281/103 baseline. The unrelated source still yielded its diamond. These are behavioral comparisons, not probability estimates. Both concurrency reports verified the loaded entry, actual loot, crafting, saved rule count and absence of a pending transaction or editor lock.
+
+The artifact contains 16 new original dedicated PNGs plus the unchanged regression bundle's 20 integrated-world and seven synthetic-layout PNGs: **43 beta.2 captures**. One separately labelled beta.1 failure PNG is retained under `before-fix/` and is not beta.2 passing evidence. Each original keeps its actual scenario, run, commit, process and archive identity. Representative dedicated captures include `05-normal-reconnect-entry.png`, `09-manager-reload-settled.png`, `10-process-restart-entry.png`, `13-process-rollback-restored.png` and `15-no-addon-admin-message.png`. Key reconnect/reload/restart/rollback/no-addon originals were visually reviewed; native Minecraft toasts are preserved.
+
+The matching regression bundle separately records 34 passing unit tests and the real-server GameTest's 149 assertions across all eight stages, including the original modded fixture case. These headless checks have logs/results and **no screenshot**. The seven layout images are a separate synthetic visual demo; integrated-world scenes retain their declared bridge/payload scope. The complete green regression job was not rerun for the dedicated fixture or this documentation update.
 
 ## Dedicated follow-up and correction
 
@@ -18,9 +47,9 @@ The first dedicated run, [46835339044](https://github.com/WeepingAngeIs/zLoot-an
 
 The revised run, [46836135730](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46836135730), reproduced an actual inconsistent result in the unchanged beta.1 JAR. After two overlapping resource reloads and the fixture's timed release, the manager reported success and saved relative weight 1, while the actual selected loot entry remained weight 0. The report records `consistent:false`, `fixtureGateTimedOut:true`, and two native reload invocations. The NeoForge data-map reload also reported a null prepared result. The exact reproduction is retained in [its named original evidence artifact](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46836135730/artifacts/15581229366). No full dedicated compatibility pass is claimed for either run.
 
-The prepared beta.2 correction admits one resource generation per server. An edit is rejected before persistence changes if an external reload is active; external reloads are rejected while an edit is applying, verifying, committing or rolling back. Rejection requires an explicit retry after completion, so no delayed reload is silently queued. A one-call manager marker is consumed before native task pumping, preventing a nested external call from inheriting that permission. Cancellation of an observer's future does not unlock an unfinished native reload. The target's already-present MixinExtras 0.5.3 supplies the method wrapper; no extra runtime JAR is added.
+The verified beta.2 correction admits one resource generation per server. An edit is rejected before persistence changes if an external reload is active; external reloads are rejected while an edit is applying, verifying, committing or rolling back. Rejection requires an explicit retry after completion, so no delayed reload is silently queued. A one-call manager marker is consumed before native task pumping, preventing a nested external call from inheriting that permission. Cancellation of an observer's future does not unlock an unfinished native reload. The target's already-present MixinExtras 0.5.3 supplies the method wrapper; no extra runtime JAR is added.
 
-Because production bytes change, old beta.1 results cannot certify beta.2. Fresh core, real server and native visual checks must pass before the dedicated fixture can accept a newly pinned matching green bundle.
+Because production bytes changed, old beta.1 results cannot certify beta.2. Fresh core, real server and native visual checks passed in run 46837443554 before the dedicated fixture accepted that matching green bundle and passed in run 46838468944.
 
 ## Previous beta.1 tested build and evidence
 
@@ -54,7 +83,7 @@ The in-game lifecycle result records three actual request/response payload pairs
 
 - The supplied Unyielding 1.0.15 snapshot matches the target versions, but live enabled pack order, exact live config/datapack bytes and complete installed mod hashes remain uncaptured. No live or TEST installation occurred, and no historical restriction was imported.
 - The complete Unyielding mod set has not been executed with this JAR. The modded runtime case is the explicitly identified fixture mod.
-- Remote multiplayer reconnect, optional-client handshake, a complete process restart with persisted overrides and an independently concurrent external reload remain unverified. Persistence crash recovery is unit-tested; the visual lifecycle check restarts the integrated server within the same client process.
+- Dedicated reconnect, the optional manager channel, complete server/client process restart and both overlapping external reload orders passed on loopback TCP with fixed offline synthetic profiles. Internet latency, online authentication, proxies and clients without NeoForge were not tested. The graceful process restart is distinct from unit-tested persistence crash recovery.
 - Granular edits apply to supported direct entries. Tag edits affect the whole tag entry, and nested-reference edits affect the whole reference; per-member exclusions and safely cloned caller-specific paths are not implemented. Shared-child scope is shown before applying.
 - Rules are installation-scoped. Integrated worlds in one client installation share the manager configuration.
 - A nonblocking rollback copy issue remains: recipe overrides share a generic summary that includes `weight 0`. Recipes have no weight control; the actual operation is recipe disable/restore.
