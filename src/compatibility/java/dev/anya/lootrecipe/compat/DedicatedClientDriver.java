@@ -200,6 +200,7 @@ public final class DedicatedClientDriver {
         // change graphics mode or weaken the original-pixel comparison.
         add("Receive courtyard chunks and settle native world brightness",()->{},()->System.nanoTime()-panelSettledAt>30_000_000_000L
                 &&Math.abs(MC.player.getX()-0.5)<0.1&&Math.abs(MC.player.getY()-64)<0.1);
+        if(!compactPanelOnly()){
         capture("00-normal-world","Original dedicated-world baseline before opening the editor at 1280x720, GUI 640x360");
         open();
         add("Native search typing and click",()->{nativeInput("search","minecraft:diamond");click("Search");},()->response("search",false));
@@ -226,6 +227,14 @@ public final class DedicatedClientDriver {
         query("Settled editor after native reload",request("entry","source",TABLE,"path",ENTRY),"entry");
         instant("Reloaded client stays synchronized",()->check(!recipePresent()&&view().toString().contains("disabled by manager"),"Actual native view and recipe set preserve restrictions after reload"));
         capture("06-normal-reloaded","Real server view after ordinary successful reload; UI remains usable and world remains clear");
+        }else{
+            // Fresh disposable setup for compact rollback. Completed normal-size
+            // captures, weight change and ordinary reload are reused unchanged.
+            open();disableSource();
+            query("Prepare compact recipe restriction",request("recipe","source",RECIPE),"recipe");
+            action("Preview disable recipe","preview",false);apply(false);
+            control("verify_disabled",()->{JsonObject d=new JsonObject();d.addProperty("backup",originalBackup);return d;});
+        }
         instant("Close through the native control",()->click("Close"));
         add("Native close returns to world",()->{},()->MC.screen==null);
         add("Resize native GLFW window to compact size",()->{
@@ -247,9 +256,9 @@ public final class DedicatedClientDriver {
             MC.screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER,0,0);
             check(!(Boolean)field(MC.screen,"busy"),"Enter on a fresh preview does not silently apply");
             int left=((Number)field(MC.screen,"bodyLeft")).intValue();
-            check(!MC.screen.mouseClicked(left-2,MC.screen.height/2.0,0),"Outside-panel click cannot activate clipped body controls");
+            check(!MC.screen.mouseClicked(left-2,MC.screen.height/2.0,0),"Outside-body click cannot activate clipped body controls");
         });
-        capture("10-compact-weight-preview-top","Compact long preview before scrolling; hidden Apply cannot receive native Enter or outside clicks");
+        capture("10-compact-weight-preview-top","Compact long preview before scrolling; hidden Apply cannot receive native Enter or outside-body clicks");
         instant("Native wheel reaches full compact actions",DedicatedClientDriver::scrollBottom);
         capture("11-compact-weight-preview-bottom","Readable final preview and fully visible Apply after native scrolling");
         action("Search items","search",false);
@@ -273,6 +282,7 @@ public final class DedicatedClientDriver {
         instant("Graceful panel fixture departure",DedicatedClientDriver::disconnect);
         add("Panel client departed",()->{},()->MC.level==null&&MC.getConnection()==null);
     }
+    private static boolean compactPanelOnly(){return "true".equals(System.getenv("LRM_PANEL_COMPACT_ONLY"));}
     private static Button findButton(String label){
         for(var child:MC.screen.children())if(child instanceof Button b&&b.getMessage().getString().equals(label))return b;
         throw new IllegalStateException("Native button missing: "+label);
@@ -566,8 +576,12 @@ public final class DedicatedClientDriver {
         for(int n=0;n<100&&(!target.visible||!target.active);n++)MC.screen.mouseScrolled(MC.screen.width/2.0,MC.screen.height/2.0,0,-2);
         require(target.visible&&target.active,"Native button unavailable: "+label);
         double x=target.getX()+target.getWidth()/2.0,y=target.getY()+target.getHeight()/2.0;
-        check(MC.screen.mouseClicked(x,y,0),"Native mouse hit accepted: "+label);
-        MC.screen.mouseReleased(x,y,0);mouseClicks++;
+        Screen clickedScreen=MC.screen;
+        check(clickedScreen.mouseClicked(x,y,0),"Native mouse hit accepted: "+label);
+        // Close may synchronously remove the screen. Native release has no old
+        // screen recipient after that transition; do not dereference null.
+        if(MC.screen==clickedScreen)clickedScreen.mouseReleased(x,y,0);
+        mouseClicks++;
     }
     private static boolean response(String expected,boolean allowError)throws Exception{
         JsonObject d=currentView();if(d==null||d==previousView)return false;
@@ -624,6 +638,7 @@ public final class DedicatedClientDriver {
         d.addProperty("directServerBridgeUsed",false);d.addProperty("viewInjectionUsed",false);
         d.addProperty("directPayloadRequests",requestCount);d.addProperty("operatorOpenCommands",openCount);
         d.addProperty("nativeScreenMouseHits",mouseClicks);d.addProperty("observedViewResponses",receivedViews);
+        if(PHASE.equals("panel"))d.addProperty("compactOnly",compactPanelOnly());
         d.add("checks",CHECKS);d.add("plannedCaptures",PLANNED);d.add("captures",CAPTURES);d.add("selectedSystemMessages",GSON.toJsonTree(SYSTEM_MESSAGES));
         d.addProperty("scope","Separate dedicated-server/client JVMs; original synthetic public fixture only, no live pack data");
         if(failure!=null){d.addProperty("failure",failure.toString());d.addProperty("failedStep",index>=0&&index<STEPS.size()?STEPS.get(index).name:"boot");}

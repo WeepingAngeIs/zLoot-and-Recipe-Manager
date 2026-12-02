@@ -49,7 +49,7 @@ diagnostic evidence, not a passing visual sequence. The follow-up allows
 It keeps normal graphics, the live world, the exact candidate and both pixel
 thresholds unchanged; it does not freeze rendering or edit captures.
 
-Sixteen planned original native PNGs cover:
+Sixteen original native PNG scenarios cover:
 
 - Normal 1280×720 window / 640×360 GUI: world baseline, native search, same-pool
   navigation, weight preview, selected-source disable, recipe disable and the
@@ -70,11 +70,43 @@ The new JAR's actual loaded loot, crafting, saved rules and client recipe
 state must agree after native weight/source/recipe edits, ordinary reload and
 native backup rollback. Synthetic inventories must stay unchanged.
 
+### Completed normal stages and compact continuation
+
+[Run 46939943914](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46939943914),
+commit `6643d584dbfd1e2efbfa661219d387d5b77207d5`, completed the seven
+normal-size captures and actual native weight, selective-disable, recipe and
+ordinary-reload stages. Every sampled world-margin pixel was identical to
+the settled world baseline in all six editor captures; no tolerance change
+was needed. The candidate remained SHA-256
+`c18e960fa56acb1df7edd585f4ee2d3d7412d5b705300ee1adbf147627a0bdba`.
+
+The parent run then failed in the fixture helper: the native Close click
+successfully removed the screen, but the helper tried to call mouse release
+on the now-null screen. This is retained as a failed run, not relabelled green.
+The helper now sends release only if the clicked screen still exists.
+Production code and the JAR are unchanged by this fixture correction.
+
+The continuation reuses only those completed normal stages. It pins their
+original manifest, verifies every recorded file and exact runtime/JAR identity,
+requires the precise later Close-helper failure, and validates all seven
+completed capture proofs plus the actual weight/reload results. The entire
+original bundle is copied unchanged, including its failure diagnostic and
+nested earlier beta.2 evidence.
+
+Only compact verification continues in a fresh disposable fixture. Real native
+controls prepare a selected-source and recipe restriction with an original
+empty backup; this setup is necessary for the new compact rollback. The
+normal visual sequence, weight-change test and ordinary-reload test are not
+repeated. The nine compact PNGs retain the new run/commit, and the seven reused
+normal PNGs keep run 46939943914 and its tested commit. No fresh-process or
+same-session continuation of that previous disposable world is claimed.
+
 ## Evidence and limits
 
 One artifact `loot-recipe-manager-panel-evidence-RUN-attempt-ATTEMPT` holds
 the new exact JAR, original captures, reports/logs, original fixture inputs and
-the complete earlier recovery bundle copied unchanged. Previous beta.2
+the complete normal-stage bundle, including its earlier recovery bundle,
+copied unchanged. Previous beta.2
 results keep their original run, commit and JAR identity. They are not claimed
 as full-archive beta.3 passes or evidence of the new layout. The class-byte
 comparison is separately labelled; headless prior checks have no screenshot.

@@ -31,16 +31,16 @@ jobs:
         run: |
           mkdir -p compatibility-logs
           gradle --no-daemon jar compatibilityJar clientSmokeJar 2>&1 | tee compatibility-logs/compile.log
-      - name: Retain previous passing evidence and verify unchanged server bytes
+      - name: Reuse completed normal stage and earlier green evidence
         id: prior
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         uses: actions/download-artifact@v4
         with:
-          name: loot-recipe-manager-recovery-evidence-46934111275-attempt-1
-          run-id: 46934111275
+          name: loot-recipe-manager-panel-evidence-46939943914-attempt-1
+          run-id: 46939943914
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: prior-green-evidence/
-      - name: Native normal and compact panel, reload and rollback
+          path: normal-panel-evidence/
+      - name: Native compact panel and rollback with exact-JAR normal evidence
         id: scenario
         if: ${{ !cancelled() && steps.compile.outcome == 'success' && steps.prior.outcome == 'success' }}
         env:
