@@ -1,11 +1,18 @@
 # Verification status — 2026-12-02
 
-**December 2 UI follow-up: beta.3 is packaged; seven normal-size native captures,
-actual edits and ordinary reload completed in run 46939943914.** Its later
-failure was a fixture mouse-release callback after native Close. The fixed
-compact-only continuation is on the approved branch, but no Actions run has
-been created for it. Compact UI and compact rollback are still unverified.
-See [exact candidate, completed-stage evidence and launch blocker](world-visible-editor.md).
+**December 2 UI follow-up: beta.3 compact native verification passed in
+[run 46946564969](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/46946564969),
+commit `b60a1d6a2c0b850b2ea2ed7c1475995cf7019003`.** Nine original compact
+captures verify world visibility, native pool/weight navigation, guarded
+Apply, backup rollback and Close. Actual server loot/crafting and the client
+recipe returned after rollback; the unrelated source and inventory were
+preserved. The exact candidate remains SHA-256
+`c18e960fa56acb1df7edd585f4ee2d3d7412d5b705300ee1adbf147627a0bdba`.
+Seven completed normal-size captures, actual edits and ordinary reload from
+run 46939943914 are reused for that identical JAR, with its later fixture
+mouse-release failure retained. Both original push events eventually ran;
+no new run or trigger was needed when harvesting the first green result.
+See [exact candidate, consolidated evidence and trigger audit](world-visible-editor.md).
 All server-class bytes match beta.2; the following older full-JAR results
 retain their original beta.2 scope and are not relabelled beta.3 passes.
 
