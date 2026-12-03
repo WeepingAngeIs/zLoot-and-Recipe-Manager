@@ -55,6 +55,20 @@ workaround after a pre-gameplay early-display failure in the preceding run;
 default early-window startup is outside this pass. See
 [normal restart evidence, retained failure and scope](chest-restart.md).
 
+**Exact beta.3 native nested-reference editing passed in
+[run 47031865430](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/47031865430),
+tested commit `d664cb3e90312192f8a5ad1138e010611329b7bc`.** Twelve native
+screen clicks covered search, item/source selection, scope preview and Apply.
+Only the existing parent loot-table reference was disabled. With matched seed
+42, native first opens changed from three diamonds to an empty fresh chest;
+the independent control remained one diamond in the same slot. The loaded
+child/control tables, original resources, recipe IDs, prior opened contents
+and empty inventory were preserved. Eight originals were inspected and all
+428 bundled checksums matched. The exact approved lower-pack bytes were reused;
+restart/persistence and older passing matrices were skipped. The existing
+disposable early-window-off launch setting retains its stated limitation.
+See [native nested edit evidence and provenance](nested-chests.md).
+
 All server-class bytes match beta.2; the following older full-JAR results
 retain their original beta.2 scope and are not relabelled beta.3 passes.
 
