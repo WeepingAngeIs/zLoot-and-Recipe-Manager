@@ -25,6 +25,19 @@ IDs stayed unchanged. Nine new original captures and 320 checked file hashes
 are in the consolidated artifact. The compact job and earlier matrices were
 skipped. See [native recipe application evidence](native-crafting.md).
 
+**The fresh unopened chest interaction gap also passed on exact beta.3 in
+[run 47006972673](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/47006972673),
+tested commit `a697e6e6abf0d82c76f02a4217d0ce8921cc7388`.** Twelve raw NBT
+witnesses and six real container-open events establish first native use of
+six distinct preplaced chests. With fixed seed 42, the selected table produced
+three diamonds, then three emeralds while its diamond entry was disabled,
+then three diamonds in the exact baseline slots after rollback. Each fresh
+unaffected control produced one diamond; prior opened contents, original
+resources, loaded recipe IDs and empty player inventory stayed unchanged.
+All nine original captures were inspected and all 350 bundled checksums matched.
+Recipe and compact checks were reused, not repeated. The preceding fixture-only
+compile failure has no screenshot. See [native chest evidence and scope](native-chests.md).
+
 All server-class bytes match beta.2; the following older full-JAR results
 retain their original beta.2 scope and are not relabelled beta.3 passes.
 
