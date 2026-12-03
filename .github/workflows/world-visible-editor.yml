@@ -8,7 +8,7 @@ on:
         description: Narrow fixture to run; completed cases must be reused
         type: choice
         default: compact
-        options: [compact, native-crafting, native-chests, chest-restart]
+        options: [compact, native-crafting, native-chests, chest-restart, nested-loot]
 permissions:
   contents: read
   actions: read
@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   panel:
-    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.scenario == 'compact') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[panel-only]') && !contains(github.event.head_commit.message, '[crafting-only]') && !contains(github.event.head_commit.message, '[chests-only]') && !contains(github.event.head_commit.message, '[chest-restart-only]')) }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.scenario == 'compact') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[panel-only]') && !contains(github.event.head_commit.message, '[crafting-only]') && !contains(github.event.head_commit.message, '[chests-only]') && !contains(github.event.head_commit.message, '[chest-restart-only]') && !contains(github.event.head_commit.message, '[nested-loot-only]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     defaults:
@@ -223,5 +223,59 @@ jobs:
         with:
           name: loot-recipe-manager-chest-restart-evidence-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: chest-restart-evidence/
+          if-no-files-found: error
+          retention-days: 30
+
+  nested-loot:
+    name: Native nested reference edit on exact beta.3
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.scenario == 'nested-loot') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[nested-loot-only]')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Compile unchanged package and narrow nested fixture
+        id: compile
+        run: |
+          mkdir -p compatibility-logs
+          python3 -m py_compile ci/run_nested_chests.py ci/collect_nested_chest_evidence.py
+          gradle --no-daemon jar compatibilityJar 2>&1 | tee compatibility-logs/compile.log
+      - name: Reuse accepted exact beta.3 evidence
+        id: prior
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: loot-recipe-manager-chest-restart-evidence-47020436328-attempt-1
+          run-id: 47020436328
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: prior-restart-evidence/
+      - name: Edit one nested reference and open matching fresh chests
+        id: scenario
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' && steps.prior.outcome == 'success' }}
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+        run: python3 ci/run_nested_chests.py
+      - name: Consolidate original nested captures and reused evidence
+        if: always()
+        env:
+          NESTED_COMPILE_OUTCOME: ${{ steps.compile.outcome }}
+          NESTED_PRIOR_OUTCOME: ${{ steps.prior.outcome }}
+          NESTED_SCENARIO_OUTCOME: ${{ steps.scenario.outcome }}
+        run: python3 ci/collect_nested_chest_evidence.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loot-recipe-manager-nested-chest-evidence-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: nested-chest-evidence/
           if-no-files-found: error
           retention-days: 30

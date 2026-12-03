@@ -22,4 +22,6 @@ prior-crafting-evidence/
 chest-evidence/
 prior-chest-evidence/
 chest-restart-evidence/
+prior-restart-evidence/
+nested-chest-evidence/
 ci/__pycache__/

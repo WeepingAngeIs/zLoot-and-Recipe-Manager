@@ -125,6 +125,7 @@ public final class DedicatedClientDriver {
         MC.disconnect(new TitleScreen());
     }
     private static void buildPlan(){
+        if(PHASE.equals("nested-chests")){nestedChestPlan();return;}
         if(PHASE.startsWith("chest-")){chestRestartPlan();return;}
         if(PHASE.equals("chests")){chestPlan();return;}
         if(PHASE.equals("crafting")){craftingPlan();return;}
@@ -248,6 +249,53 @@ public final class DedicatedClientDriver {
         chestOpen(phase+"-selected",new BlockPos(-3,64,z),first,true);
         chestOpen(phase+"-control",new BlockPos(3,64,z),first+2,false);
     }
+    private static void nestedChestPlan(){
+        control("chest_prepare",JsonObject::new);
+        instant("Prepare ordinary nested-chest gameplay",()->{
+            MC.getTutorial().setStep(net.minecraft.client.tutorial.TutorialSteps.NONE);MC.getToasts().clear();
+            MC.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
+            check(!MC.gameMode.hasInfiniteItems()&&MC.player.getInventory().isEmpty(),"Nested case uses empty-handed Survival without item grants");
+        });
+        chestOpen("baseline-selected",new BlockPos(-3,64,3),0,false);
+        chestOpen("baseline-control",new BlockPos(3,64,3),1,false);
+        open();nestedSourceNavigation("original");
+        instant("Review supported whole-reference scope",()->{
+            JsonObject v=view();String text=v.toString();
+            check(text.contains(ID+":stack_nested / "+ENTRY)&&text.contains("Scope: this whole nested-table reference")
+                    &&text.contains("Selected source pack: file/lrm-stack-lower")&&v.getAsJsonObject("weightInput").get("value").getAsInt()==1,
+                    "Actual editor identifies the supported nested reference, source pack and whole-reference scope");
+            MC.screen.mouseScrolled(MC.screen.width/2.0,MC.screen.height/2.0,0,-10000);
+        });
+        capture("02-nested-reference-entry","Original native nested-reference entry and its whole-child-output scope before editing");
+        action("Preview disable entry","preview",false);
+        instant("Review native nested disable before Apply",()->{
+            String text=view().toString();
+            check(text.contains("Whole nested reference: every child output is affected at this source")
+                    &&text.contains("Before entry:")&&text.contains("After entry:")
+                    &&text.contains("Other independent sources are not edited."),"Server preview explains exact parent scope and before/after entry");
+            scrollBottom();
+        });
+        capture("03-nested-disable-preview","Native reviewed preview explains whole nested-reference effect before Apply; no child-table edit");
+        apply(false);
+        action("Search items","search",false);nestedSourceNavigation("disabled");
+        instant("Confirm actual nested source disabled",()->{
+            JsonObject v=view();check(v.toString().contains("disabled by manager")
+                    &&v.getAsJsonObject("weightInput").get("value").getAsInt()==0,"Actual post-reload nested entry shows disabled and weight zero");
+        });
+        capture("04-nested-source-disabled","Actual native source state after one verified parent-reference disable and settled server reload");
+        instant("Native Close returns to ordinary chest gameplay",()->click("Close"));
+        chestOpen("disabled-selected",new BlockPos(-3,64,7),5,true);
+        chestOpen("disabled-control",new BlockPos(3,64,7),7,false);
+        control("chest_finish",JsonObject::new);
+        instant("No inventory movement in nested case",()->check(initialInventory.equals(inventory()),"Native nested-reference edit and four first opens preserve empty inventory"));
+        instant("Graceful nested client departure",DedicatedClientDriver::disconnect);
+        add("Nested client departed",()->{},()->MC.level==null&&MC.getConnection()==null);
+    }
+    private static void nestedSourceNavigation(String stage){
+        add("Native diamond search for nested reference: "+stage,()->{nativeInput("search","minecraft:diamond");click("Search");},()->response("search",false));
+        add("Native diamond item selection: "+stage,()->clickRow("Diamond. minecraft:diamond"),()->response("sources",false));
+        add("Native nested source selection: "+stage,()->clickRow("chest loot: "+ID+":stack_nested"),()->response("entry",false));
+    }
     private static void chestOpen(String stage,BlockPos target,int frame,boolean worldCapture){
         control("chest_approach",()->{JsonObject d=new JsonObject();d.addProperty("stage",stage);return d;});
         add("Receive position for fresh unopened chest: "+stage,()->{},()->MC.screen==null
@@ -269,7 +317,8 @@ public final class DedicatedClientDriver {
         },()->{
             if(!(MC.screen instanceof ContainerScreen)||!(MC.player.containerMenu instanceof ChestMenu))return false;
             int count=0;for(int i=0;i<27;i++)count+=MC.player.containerMenu.getSlot(i).getItem().getCount();
-            return count==(stage.endsWith("selected")?3:1);
+            int expected=stage.endsWith("selected")?(PHASE.equals("nested-chests")&&stage.startsWith("disabled")?0:3):1;
+            return count==expected;
         });
         control("chest_observe",()->{JsonObject d=new JsonObject();d.addProperty("stage",stage);return d;});
         instant("Match actual client/server chest contents: "+stage,()->{
@@ -873,12 +922,13 @@ public final class DedicatedClientDriver {
         JsonObject v=currentView();if(v!=null){d.add("serverRevision",v.get("version"));d.add("viewMode",v.get("mode"));d.addProperty("viewSha256",hash(v.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));}
         if(PHASE.equals("panel")&&terminalFailure==null)d.add("nativePanelProof",PanelVisualProbe.inspect(p,MC.screen));
         if(PHASE.equals("crafting")&&terminalFailure==null)d.add("nativeCraftingState",craftingState());
-        if((PHASE.equals("chests")||PHASE.equals("chest-restart"))&&terminalFailure==null&&!isManagerScreen()){
+        if((PHASE.equals("chests")||PHASE.equals("chest-restart")||PHASE.equals("nested-chests"))&&terminalFailure==null&&!isManagerScreen()){
             d.addProperty("chestStage",chestStage);d.add("chestPosition",chestPosition(chestTarget));
             if(MC.screen instanceof ContainerScreen)d.add("nativeChestState",chestState());
             else {require(chestTargeted(),"Unopened world capture lost its real chest target");d.addProperty("unopenedWorldView",true);}
         }
         if(PHASE.startsWith("chest-")&&terminalFailure==null&&isManagerScreen())d.add("nativeRestartEditorView",view().deepCopy());
+        if(PHASE.equals("nested-chests")&&terminalFailure==null&&isManagerScreen())d.add("nativeNestedEditorView",view().deepCopy());
         CAPTURES.add(d);writePartial(false,null);captureId=null;
     }
     private static void writePartial(boolean passed,Throwable failure)throws Exception{
@@ -889,7 +939,7 @@ public final class DedicatedClientDriver {
         d.addProperty("nativeScreenMouseHits",mouseClicks);d.addProperty("observedViewResponses",receivedViews);
         if(PHASE.equals("panel"))d.addProperty("compactOnly",compactPanelOnly());
         if(PHASE.equals("crafting")){d.add("craftingStates",CRAFT_STATES);d.add("nativeContainerClicks",CONTAINER_CLICKS);d.addProperty("nativeContainerMouseHits",CONTAINER_CLICKS.size());}
-        if(PHASE.equals("chests")||PHASE.startsWith("chest-")){d.add("chestStates",CHEST_STATES);d.add("nativeChestUseInputs",CHEST_USES);d.addProperty("nativeChestUseCount",CHEST_USES.size());}
+        if(PHASE.equals("chests")||PHASE.startsWith("chest-")||PHASE.equals("nested-chests")){d.add("chestStates",CHEST_STATES);d.add("nativeChestUseInputs",CHEST_USES);d.addProperty("nativeChestUseCount",CHEST_USES.size());}
         if(PHASE.startsWith("chest-"))d.add("restartEditorStates",RESTART_EDITOR_STATES);
         d.add("checks",CHECKS);d.add("plannedCaptures",PLANNED);d.add("captures",CAPTURES);d.add("selectedSystemMessages",GSON.toJsonTree(SYSTEM_MESSAGES));
         d.addProperty("scope","Separate dedicated-server/client JVMs; original synthetic public fixture only, no live pack data");
