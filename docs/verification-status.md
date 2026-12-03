@@ -69,6 +69,20 @@ restart/persistence and older passing matrices were skipped. The existing
 disposable early-window-off launch setting retains its stated limitation.
 See [native nested edit evidence and provenance](nested-chests.md).
 
+**Exact beta.3 native nested-reference restoration passed in
+[run 47035380719](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/47035380719),
+tested commit `36f4726a24be4558d6a0562a57c2deeacb54b227`.** The ordinary
+operator used native search, source selection, Preview restore original and
+Apply. One settled reload removed only the parent override. The next unopened
+selected chest returned to all 27 prior baseline slots (three diamonds), and
+the unrelated control still contained one diamond in its baseline slot.
+The loaded shared child/control tables, original resources, recipe IDs and
+empty inventory were unchanged. Six originals were inspected and all 464
+bundled checksums matched. Only the accepted synthetic disable rule was
+recreated before first launch; the baseline and disable observations were
+reused unchanged. No restart/persistence, recipe, compact or prior matrix was
+repeated. See [native restoration evidence and its limits](nested-restore.md).
+
 All server-class bytes match beta.2; the following older full-JAR results
 retain their original beta.2 scope and are not relabelled beta.3 passes.
 
