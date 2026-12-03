@@ -153,7 +153,7 @@ public final class ChestServerDriver {
     private ChestBlockEntity chest(Case c){var be=server.overworld().getBlockEntity(c.pos);require(be instanceof ChestBlockEntity,"Expected ordinary single chest");return (ChestBlockEntity)be;}
     // Saving NBT only checks the unresolved table reference. Do not query isEmpty/getItem/getItems here.
     private CompoundTag raw(Case c){return chest(c).saveWithoutMetadata(server.registryAccess());}
-    private JsonObject unopened(Case c){
+    private JsonObject unopened(Case c)throws Exception{
         CompoundTag tag=raw(c);
         check(tag.contains("LootTable")&&tag.getString("LootTable").equals(c.source)&&tag.getLong("LootTableSeed")==SEED&&!tag.contains("Items"),"Unopened NBT retains exact table/nonzero seed and no resolved items: "+c.id());
         JsonObject d=new JsonObject();d.addProperty("lootTable",tag.getString("LootTable"));d.addProperty("lootTableSeed",tag.getLong("LootTableSeed"));
@@ -182,7 +182,7 @@ public final class ChestServerDriver {
             if(!c.stage.equals("baseline"))check(s.get("slots").equals(retained.get("baseline-control").get("slots")),"Control chest matches all 27 baseline slots for the same table and seed");
         }
     }
-    private void retainedAndUnopened(){
+    private void retainedAndUnopened()throws Exception{
         for(Case c:CASES){
             if(retained.containsKey(c.id()))check(resolved(c).get("slots").equals(retained.get(c.id()).get("slots")),"Previously opened contents retained without item movement: "+c.id());
             else if(active==null||!active.id().equals(c.id()))unopened(c);
@@ -202,7 +202,7 @@ public final class ChestServerDriver {
     }
     private String originalHash(String domain){return RuleEngine.hash(GSON.toJsonTree(new TreeMap<>(ManagerService.get().catalog().originals(domain))));}
     private String recipeIds(){Set<String> ids=new TreeSet<>();server.getRecipeManager().getRecipes().forEach(r->ids.add(r.id().toString()));return RuleEngine.hash(GSON.toJsonTree(ids));}
-    private static String inventory(ServerPlayer p){return hash(p.getInventory().save(new ListTag()).toString().getBytes(StandardCharsets.UTF_8));}
+    private static String inventory(ServerPlayer p)throws Exception{return hash(p.getInventory().save(new ListTag()).toString().getBytes(StandardCharsets.UTF_8));}
     private static JsonObject stack(ItemStack s){JsonObject d=new JsonObject();d.addProperty("item",s.isEmpty()?"minecraft:air":BuiltInRegistries.ITEM.getKey(s.getItem()).toString());d.addProperty("count",s.getCount());return d;}
     private static JsonArray position(BlockPos p){JsonArray d=new JsonArray();d.add(p.getX());d.add(p.getY());d.add(p.getZ());return d;}
     private void report(boolean passed,Throwable failure)throws Exception{
