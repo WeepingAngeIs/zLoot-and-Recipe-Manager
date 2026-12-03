@@ -81,6 +81,17 @@ def main():
         proc,stream=lifecycle.launch("runDedicatedCompatibilityServer",phase,False)
         ready=lifecycle.await_file(COORD/("server-ready-"+phase+".json"),proc,240)
         require(ready["startup"]["diskRulesSha256"]==retained["diskRulesSha256"],"New server did not load the saved exact rule file")
+        # Run 47019364840's second client failed inside FML's early DisplayWindow
+        # with FileSystemNotFoundException, before mod initialization/gameplay.
+        # Use NeoForge's documented launch workaround only in this disposable client.
+        # https://docs.neoforged.net/user/docs/faq/#early-display-errors
+        fml=ROOT/("run-compatibility-client-"+phase)/"config/fml.toml"
+        require(not fml.exists(),"Never overwrite an existing client loader config")
+        fml.parent.mkdir(parents=True,exist_ok=True);fml.write_text("earlyWindowControl = false\n")
+        report["renderedClientLaunchWorkaround"]={"phase":phase,"setting":"earlyWindowControl","value":False,
+            "reason":"Observed early DisplayWindow FileSystemNotFoundException before gameplay in run 47019364840",
+            "source":"https://docs.neoforged.net/user/docs/faq/#early-display-errors","preLaunchConfigSha256":digest(fml),
+            "scope":"Only the disposable post-restart client; no production/server config or dependency change; early-window behavior is outside this result"}
         lifecycle.client(phase);require(read(COORD/("server-"+phase+".json"))["passed"] is True,"Post-restart native chest check did not finish")
         lifecycle.stop_server(proc,stream,phase);proc=stream=None
         first=read(COORD/"identity-server-chest-save.json");second=read(COORD/"identity-server-chest-restart.json")

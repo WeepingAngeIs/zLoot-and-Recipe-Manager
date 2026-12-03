@@ -65,6 +65,8 @@ def main():
     for p in sorted((ROOT/"compatibility-logs").glob("*.log")):copy(p,Path("logs/chest-restart")/p.name)
     inputs=ROOT/"src/compatibility/resources/data"
     for p in sorted(inputs.rglob("*.json")):copy(p,Path("inputs/original-public-compatibility")/p.relative_to(inputs))
+    fml=ROOT/"run-compatibility-client-chest-restart/config/fml.toml"
+    if fml.is_file():copy(fml,Path("inputs/disposable-client-launch/fml.toml"))
     outcomes={k:os.environ.get("RESTART_"+k.upper()+"_OUTCOME") for k in ("compile","prior","scenario")}
     if not all(x=="success" for x in outcomes.values()):ERRORS.append("Hosted compile, prior reuse and narrow restart did not all pass")
     try:
@@ -140,6 +142,11 @@ def main():
                 and orchestration["normalStopSaveInputs"]["overworldRegionSha256"] and not orchestration["normalStopSaveInputs"]["rawWorldOrPlayerFilesExported"],"Same-save persistence record differs")
         require(not orchestration["previousPassingCasesRerun"] and not orchestration["baselineDisableRollbackMatrixRepeated"]
                 and not orchestration["recipeChecksRepeated"] and not orchestration["compactScreenshotsRepeated"],"Completed matrix was repeated")
+        workaround=orchestration["renderedClientLaunchWorkaround"]
+        require(workaround["phase"]=="chest-restart" and workaround["setting"]=="earlyWindowControl" and workaround["value"] is False,
+                "Unreported fixture launch configuration")
+        import tomllib
+        require(tomllib.loads(fml.read_text())["earlyWindowControl"] is False,"Expected documented disposable-client early-window workaround")
         require(len(screenshots)==5,"Missing original narrow restart captures")
     except Exception as failure:ERRORS.append("Normal restart validation: "+str(failure))
     manifest={"schemaVersion":1,"artifactName":"loot-recipe-manager-chest-restart-evidence-"+RUN+"-attempt-"+os.environ.get("GITHUB_RUN_ATTEMPT","1"),
@@ -149,6 +156,7 @@ def main():
               "limitations":["One normally saved selective override on the existing synthetic tables; same disposable save and synthetic identity; no private/full-pack parity",
                              "Two original containers placed only before shutdown remain unresolved until their first native use after restart; fixed seed 42 and zero luck; no probability estimate",
                              "Only the setup edit and post-restart entry/chest views are new captures; previous before/disable/rollback, recipe and compact evidence is reused unchanged",
+                             "The disposable post-restart client has NeoForge earlyWindowControl=false after the observed bootstrap failure in run 47019364840; this is gameplay evidence, not early-window verification",
                              "Normal process shutdown/relaunch is proved by logs, identities and save hashes; no screenshot claims to depict shutdown itself",
                              "Previous headless checks have logs/results and no screenshot; earlier visual demos, failed parents and beta.2 evidence retain original run/package scope"]}
     (OUT/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")
