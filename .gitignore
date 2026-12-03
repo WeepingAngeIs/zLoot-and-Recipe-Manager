@@ -18,4 +18,6 @@ panel-evidence/
 normal-panel-evidence/
 prior-panel-evidence/
 crafting-evidence/
+prior-crafting-evidence/
+chest-evidence/
 ci/__pycache__/

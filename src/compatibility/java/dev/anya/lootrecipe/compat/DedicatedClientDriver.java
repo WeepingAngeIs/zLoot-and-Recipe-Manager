@@ -7,18 +7,24 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.*;
 import net.minecraft.client.gui.screens.*;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -36,6 +42,9 @@ public final class DedicatedClientDriver {
     private static final JsonArray CHECKS=new JsonArray(),CAPTURES=new JsonArray(),PLANNED=new JsonArray();
     private static final JsonArray STACK_STATES=new JsonArray();
     private static final JsonArray CRAFT_STATES=new JsonArray(),CONTAINER_CLICKS=new JsonArray();
+    private static final JsonArray CHEST_STATES=new JsonArray(),CHEST_USES=new JsonArray();
+    private static BlockPos chestTarget;
+    private static String chestStage;
     private static final List<String> SYSTEM_MESSAGES=new ArrayList<>();
     private static final long STARTED=System.nanoTime();
     private static int index=-1,controlNumber,requestCount,openCount,mouseClicks,receivedViews;
@@ -115,6 +124,7 @@ public final class DedicatedClientDriver {
         MC.disconnect(new TitleScreen());
     }
     private static void buildPlan(){
+        if(PHASE.equals("chests")){chestPlan();return;}
         if(PHASE.equals("crafting")){craftingPlan();return;}
         if(PHASE.equals("panel")){panelPlan();return;}
         if(PHASE.startsWith("recovery-")){recoveryPlan();return;}
@@ -176,6 +186,81 @@ public final class DedicatedClientDriver {
         instant("Graceful client departure",DedicatedClientDriver::disconnect);
         add("Departed",()->{},()->MC.level==null&&MC.getConnection()==null);
     }
+    private static void chestPlan(){
+        control("chest_prepare",JsonObject::new);
+        instant("Prepare native chest view without inventory grants",()->{
+            MC.getTutorial().setStep(net.minecraft.client.tutorial.TutorialSteps.NONE);MC.getToasts().clear();
+            MC.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
+            check(!MC.gameMode.hasInfiniteItems()&&MC.player.getInventory().isEmpty(),"Ordinary Survival player has empty hands and inventory");
+        });
+        chestRound("baseline",3,0);
+        open();query("Existing approved selected chest entry",request("entry","source",TABLE,"path",ENTRY),"entry");
+        action("Preview disable entry","preview",false);apply(false);
+        instant("Close editor after authoritative source disable",()->click("Close"));
+        chestRound("disabled",7,3);
+        open();action("Backups / rollback","backups",false);
+        add("Choose original source backup with native mouse",()->clickRow(originalBackup+".json"),()->response("preview",false));
+        apply(false);instant("Close editor after source rollback",()->click("Close"));
+        chestRound("restored",11,6);
+        control("chest_finish",JsonObject::new);
+        instant("No item movement during native chest verification",()->check(initialInventory.equals(inventory()),"Player inventory stayed empty throughout all six native chest opens"));
+        instant("Graceful chest client departure",DedicatedClientDriver::disconnect);
+        add("Chest client departed",()->{},()->MC.level==null&&MC.getConnection()==null);
+    }
+    private static void chestRound(String phase,int z,int first){
+        chestOpen(phase+"-selected",new BlockPos(-3,64,z),first,true);
+        chestOpen(phase+"-control",new BlockPos(3,64,z),first+2,false);
+    }
+    private static void chestOpen(String stage,BlockPos target,int frame,boolean worldCapture){
+        control("chest_approach",()->{JsonObject d=new JsonObject();d.addProperty("stage",stage);return d;});
+        add("Receive position for fresh unopened chest: "+stage,()->{},()->MC.screen==null
+                &&Math.abs(MC.player.getX()-(target.getX()+0.5))<0.05&&Math.abs(MC.player.getZ()-(target.getZ()-2.5))<0.05);
+        instant("Aim native camera at ordinary chest: "+stage,()->{
+            chestTarget=target;chestStage=stage;MC.player.setYRot(0);MC.player.yRotO=0;MC.player.setXRot(20);MC.player.xRotO=20;
+        });
+        add("Wait for renderer's real chest hit result: "+stage,()->{},()->chestTargeted());
+        if(worldCapture)capture(String.format("%02d-%s-unopened-world",frame,stage.substring(0,stage.indexOf('-'))),
+                "Original world view targeting a fresh closed chest; raw server NBT still references the approved table and seed: "+stage);
+        add("Native use input opens actual chest: "+stage,()->{
+            require(chestTargeted()&&MC.player.containerMenu==MC.player.inventoryMenu,"Actual world target and closed inventory required before use");
+            var hit=(BlockHitResult)MC.hitResult;
+            JsonObject d=metadata();d.addProperty("stage",stage);d.addProperty("inputPath","KeyMapping.click(options.keyUse.getKey())");
+            d.addProperty("renderedHitResultUsed",true);d.addProperty("hitResultInjected",false);d.addProperty("directMenuOpen",false);
+            d.add("position",chestPosition(hit.getBlockPos()));d.addProperty("face",hit.getDirection().getName());
+            d.addProperty("distance",MC.player.getEyePosition().distanceTo(hit.getLocation()));CHEST_USES.add(d);
+            KeyMapping.click(MC.options.keyUse.getKey());
+        },()->{
+            if(!(MC.screen instanceof ContainerScreen)||!(MC.player.containerMenu instanceof ChestMenu))return false;
+            int count=0;for(int i=0;i<27;i++)count+=MC.player.containerMenu.getSlot(i).getItem().getCount();
+            return count==(stage.endsWith("selected")?3:1);
+        });
+        control("chest_observe",()->{JsonObject d=new JsonObject();d.addProperty("stage",stage);return d;});
+        instant("Match actual client/server chest contents: "+stage,()->{
+            JsonObject client=chestState(),server=read("response-"+controlId+".json").getAsJsonObject("state");
+            for(String key:List.of("slots","counts","inventorySha256","carried"))check(client.get(key).equals(server.get(key)),"Native chest client/server agreement "+stage+": "+key);
+            check(initialInventory.equals(inventory()),"Native chest open does not change inventory: "+stage);
+            JsonObject d=metadata();d.addProperty("stage",stage);d.add("state",client);CHEST_STATES.add(d);
+        });
+        capture(String.format("%02d-%s-open",worldCapture?frame+1:frame,stage),
+                "Original native single-chest screen after real first use over TCP; dedicated-server contents matched all 27 slots: "+stage);
+        add("Native Escape closes chest without moving items: "+stage,()->{
+            require(MC.player.containerMenu.getCarried().isEmpty(),"Cursor must stay empty");
+            check(MC.screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE,0,0),"Native chest Escape accepted: "+stage);
+        },()->MC.screen==null&&MC.player.containerMenu==MC.player.inventoryMenu);
+    }
+    private static boolean chestTargeted(){return MC.screen==null&&MC.hitResult instanceof BlockHitResult hit
+            &&hit.getBlockPos().equals(chestTarget)&&MC.level.getBlockState(chestTarget).is(Blocks.CHEST);}
+    private static JsonObject chestState()throws Exception{
+        require(MC.screen instanceof ContainerScreen&&MC.player.containerMenu instanceof ChestMenu,"Actual native chest screen required");
+        JsonObject d=new JsonObject();JsonArray slots=new JsonArray();Map<String,Integer> counts=new TreeMap<>();counts.put("minecraft:diamond",0);counts.put("minecraft:emerald",0);
+        for(int i=0;i<27;i++){
+            ItemStack s=MC.player.containerMenu.getSlot(i).getItem();slots.add(craftStack(s));
+            if(!s.isEmpty()){String key=BuiltInRegistries.ITEM.getKey(s.getItem()).toString();require(counts.containsKey(key),"Unexpected client chest item");counts.merge(key,s.getCount(),Integer::sum);}
+        }
+        d.add("slots",slots);d.add("counts",GSON.toJsonTree(counts));d.add("carried",craftStack(MC.player.containerMenu.getCarried()));d.addProperty("inventorySha256",inventory());
+        d.addProperty("screenClass",MC.screen.getClass().getName());d.addProperty("menuClass",MC.player.containerMenu.getClass().getName());return d;
+    }
+    private static JsonArray chestPosition(BlockPos p){JsonArray d=new JsonArray();d.add(p.getX());d.add(p.getY());d.add(p.getZ());return d;}
     private static void craftingPlan(){
         control("craft_prepare",JsonObject::new);
         add("Receive one explicit synthetic Survival inventory setup",()->{
@@ -751,6 +836,11 @@ public final class DedicatedClientDriver {
         JsonObject v=currentView();if(v!=null){d.add("serverRevision",v.get("version"));d.add("viewMode",v.get("mode"));d.addProperty("viewSha256",hash(v.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));}
         if(PHASE.equals("panel")&&terminalFailure==null)d.add("nativePanelProof",PanelVisualProbe.inspect(p,MC.screen));
         if(PHASE.equals("crafting")&&terminalFailure==null)d.add("nativeCraftingState",craftingState());
+        if(PHASE.equals("chests")&&terminalFailure==null){
+            d.addProperty("chestStage",chestStage);d.add("chestPosition",chestPosition(chestTarget));
+            if(MC.screen instanceof ContainerScreen)d.add("nativeChestState",chestState());
+            else {require(chestTargeted(),"Unopened world capture lost its real chest target");d.addProperty("unopenedWorldView",true);}
+        }
         CAPTURES.add(d);writePartial(false,null);captureId=null;
     }
     private static void writePartial(boolean passed,Throwable failure)throws Exception{
@@ -761,6 +851,7 @@ public final class DedicatedClientDriver {
         d.addProperty("nativeScreenMouseHits",mouseClicks);d.addProperty("observedViewResponses",receivedViews);
         if(PHASE.equals("panel"))d.addProperty("compactOnly",compactPanelOnly());
         if(PHASE.equals("crafting")){d.add("craftingStates",CRAFT_STATES);d.add("nativeContainerClicks",CONTAINER_CLICKS);d.addProperty("nativeContainerMouseHits",CONTAINER_CLICKS.size());}
+        if(PHASE.equals("chests")){d.add("chestStates",CHEST_STATES);d.add("nativeChestUseInputs",CHEST_USES);d.addProperty("nativeChestUseCount",CHEST_USES.size());}
         d.add("checks",CHECKS);d.add("plannedCaptures",PLANNED);d.add("captures",CAPTURES);d.add("selectedSystemMessages",GSON.toJsonTree(SYSTEM_MESSAGES));
         d.addProperty("scope","Separate dedicated-server/client JVMs; original synthetic public fixture only, no live pack data");
         if(failure!=null){d.addProperty("failure",failure.toString());d.addProperty("failedStep",index>=0&&index<STEPS.size()?STEPS.get(index).name:"boot");}
