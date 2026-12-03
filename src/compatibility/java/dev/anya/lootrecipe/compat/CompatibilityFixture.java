@@ -11,7 +11,7 @@ public final class CompatibilityFixture {
             CompatibilityIdentity.verify();
             if(CompatFiles.KIND.equals("server"))
                 Class.forName("dev.anya.lootrecipe.compat."+(CompatFiles.PHASE.equals("stack")
-                        ?"StackServerDriver":CompatFiles.PHASE.equals("chests")?"ChestServerDriver":CompatFiles.PHASE.equals("crafting")?"CraftingServerDriver":CompatFiles.PHASE.startsWith("recovery-")
+                        ?"StackServerDriver":CompatFiles.PHASE.startsWith("chest-")?"ChestRestartServerDriver":CompatFiles.PHASE.equals("chests")?"ChestServerDriver":CompatFiles.PHASE.equals("crafting")?"CraftingServerDriver":CompatFiles.PHASE.startsWith("recovery-")
                         ?"RecoveryServerDriver":"DedicatedServerDriver")).getConstructor().newInstance();
         } catch(Exception e){throw new IllegalStateException("Hosted compatibility setup failed",e);}
     }

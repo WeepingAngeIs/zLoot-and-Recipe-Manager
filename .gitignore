@@ -20,4 +20,6 @@ prior-panel-evidence/
 crafting-evidence/
 prior-crafting-evidence/
 chest-evidence/
+prior-chest-evidence/
+chest-restart-evidence/
 ci/__pycache__/

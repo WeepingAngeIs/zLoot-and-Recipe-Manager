@@ -43,6 +43,7 @@ public final class DedicatedClientDriver {
     private static final JsonArray STACK_STATES=new JsonArray();
     private static final JsonArray CRAFT_STATES=new JsonArray(),CONTAINER_CLICKS=new JsonArray();
     private static final JsonArray CHEST_STATES=new JsonArray(),CHEST_USES=new JsonArray();
+    private static final JsonArray RESTART_EDITOR_STATES=new JsonArray();
     private static BlockPos chestTarget;
     private static String chestStage;
     private static final List<String> SYSTEM_MESSAGES=new ArrayList<>();
@@ -124,6 +125,7 @@ public final class DedicatedClientDriver {
         MC.disconnect(new TitleScreen());
     }
     private static void buildPlan(){
+        if(PHASE.startsWith("chest-")){chestRestartPlan();return;}
         if(PHASE.equals("chests")){chestPlan();return;}
         if(PHASE.equals("crafting")){craftingPlan();return;}
         if(PHASE.equals("panel")){panelPlan();return;}
@@ -185,6 +187,41 @@ public final class DedicatedClientDriver {
         instant("Leave rules for a new server process",()->check(initialInventory.equals(inventory()),"No client inventory change during edit/reconnect/reload cases"));
         instant("Graceful client departure",DedicatedClientDriver::disconnect);
         add("Departed",()->{},()->MC.level==null&&MC.getConnection()==null);
+    }
+    private static void chestRestartPlan(){
+        require(Set.of("chest-save","chest-restart").contains(PHASE),"Unknown normal chest restart phase");
+        boolean restarted=PHASE.equals("chest-restart");
+        control("restart_prepare",JsonObject::new);
+        add("Receive saved-world fixture position",()->{
+            MC.getTutorial().setStep(net.minecraft.client.tutorial.TutorialSteps.NONE);MC.getToasts().clear();
+            MC.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
+        },()->Math.abs(MC.player.getX()-0.5)<0.05&&Math.abs(MC.player.getY()-64)<0.05&&Math.abs(MC.player.getZ()-0.5)<0.05);
+        instant("Confirm empty ordinary Survival player",()->check(!MC.gameMode.hasInfiniteItems()&&MC.player.getInventory().isEmpty(),"No item grants in normal restart fixture"));
+        open();query("Selected source in actual server editor",request("entry","source",TABLE,"path",ENTRY),"entry");
+        if(!restarted){
+            action("Preview disable entry","preview",false);apply(false);
+            query("Saved selected-source override",request("entry","source",TABLE,"path",ENTRY),"entry");
+        }
+        String stage=restarted?"restarted-source":"saved-source";
+        control("restart_snapshot",()->{JsonObject d=new JsonObject();d.addProperty("stage",stage);return d;});
+        instant("Reconcile actual editor with saved server state: "+stage,()->{
+            var reply=read("response-"+controlId+".json");var server=reply.getAsJsonObject("state");JsonObject v=view();
+            check(v.get("mode").getAsString().equals("entry")&&v.toString().contains("disabled by manager"),"Native editor displays persisted selected-source restriction: "+stage);
+            check(v.get("version").getAsLong()==server.get("serverRevision").getAsLong(),"Native editor revision matches actual server after save/restart");
+            check(initialInventory.equals(inventory())&&inventory().equals(reply.get("inventorySha256").getAsString()),"Client/server empty inventory agrees after save/restart");
+            JsonObject row=metadata();row.addProperty("stage",stage);row.add("selectedEntryView",v.deepCopy());row.add("serverState",server.deepCopy());row.addProperty("inventorySha256",inventory());RESTART_EDITOR_STATES.add(row);
+        });
+        capture(restarted?"01-restarted-source-entry":"00-saved-source-entry",
+                restarted?"Actual native editor in a fresh client/server process shows the saved selected-entry restriction":"Actual native editor after saving one selected-entry disable; both fixture chests remain unopened");
+        instant("Native Close leaves saved source restriction active",()->click("Close"));
+        if(restarted){
+            chestOpen("restart-selected",new BlockPos(-3,64,3),2,true);
+            chestOpen("restart-control",new BlockPos(3,64,3),4,false);
+        }
+        control("restart_finish",JsonObject::new);
+        instant("Inventory unchanged through narrow restart phase",()->check(initialInventory.equals(inventory()),"Normal restart verification preserves empty player inventory"));
+        instant("Graceful normal restart client departure",DedicatedClientDriver::disconnect);
+        add("Normal restart client departed",()->{},()->MC.level==null&&MC.getConnection()==null);
     }
     private static void chestPlan(){
         control("chest_prepare",JsonObject::new);
@@ -836,11 +873,12 @@ public final class DedicatedClientDriver {
         JsonObject v=currentView();if(v!=null){d.add("serverRevision",v.get("version"));d.add("viewMode",v.get("mode"));d.addProperty("viewSha256",hash(v.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));}
         if(PHASE.equals("panel")&&terminalFailure==null)d.add("nativePanelProof",PanelVisualProbe.inspect(p,MC.screen));
         if(PHASE.equals("crafting")&&terminalFailure==null)d.add("nativeCraftingState",craftingState());
-        if(PHASE.equals("chests")&&terminalFailure==null){
+        if((PHASE.equals("chests")||PHASE.equals("chest-restart"))&&terminalFailure==null&&!isManagerScreen()){
             d.addProperty("chestStage",chestStage);d.add("chestPosition",chestPosition(chestTarget));
             if(MC.screen instanceof ContainerScreen)d.add("nativeChestState",chestState());
             else {require(chestTargeted(),"Unopened world capture lost its real chest target");d.addProperty("unopenedWorldView",true);}
         }
+        if(PHASE.startsWith("chest-")&&terminalFailure==null&&isManagerScreen())d.add("nativeRestartEditorView",view().deepCopy());
         CAPTURES.add(d);writePartial(false,null);captureId=null;
     }
     private static void writePartial(boolean passed,Throwable failure)throws Exception{
@@ -851,7 +889,8 @@ public final class DedicatedClientDriver {
         d.addProperty("nativeScreenMouseHits",mouseClicks);d.addProperty("observedViewResponses",receivedViews);
         if(PHASE.equals("panel"))d.addProperty("compactOnly",compactPanelOnly());
         if(PHASE.equals("crafting")){d.add("craftingStates",CRAFT_STATES);d.add("nativeContainerClicks",CONTAINER_CLICKS);d.addProperty("nativeContainerMouseHits",CONTAINER_CLICKS.size());}
-        if(PHASE.equals("chests")){d.add("chestStates",CHEST_STATES);d.add("nativeChestUseInputs",CHEST_USES);d.addProperty("nativeChestUseCount",CHEST_USES.size());}
+        if(PHASE.equals("chests")||PHASE.startsWith("chest-")){d.add("chestStates",CHEST_STATES);d.add("nativeChestUseInputs",CHEST_USES);d.addProperty("nativeChestUseCount",CHEST_USES.size());}
+        if(PHASE.startsWith("chest-"))d.add("restartEditorStates",RESTART_EDITOR_STATES);
         d.add("checks",CHECKS);d.add("plannedCaptures",PLANNED);d.add("captures",CAPTURES);d.add("selectedSystemMessages",GSON.toJsonTree(SYSTEM_MESSAGES));
         d.addProperty("scope","Separate dedicated-server/client JVMs; original synthetic public fixture only, no live pack data");
         if(failure!=null){d.addProperty("failure",failure.toString());d.addProperty("failedStep",index>=0&&index<STEPS.size()?STEPS.get(index).name:"boot");}
