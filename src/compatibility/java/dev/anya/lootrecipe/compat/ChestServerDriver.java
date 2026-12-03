@@ -35,13 +35,15 @@ import static dev.anya.lootrecipe.compat.CompatFiles.*;
 /** Observes ordinary first opens. Never calls loot generation or reads unopened inventory slots. */
 public final class ChestServerDriver {
     private static final long SEED=42L;
-    private static final boolean NESTED=PHASE.equals("nested-chests");
+    private static final boolean RESTORE=PHASE.equals("nested-restore");
+    private static final boolean NESTED=PHASE.equals("nested-chests")||RESTORE;
     private static final String TARGET=NESTED?ID+":stack_nested":TABLE;
     private static final String CONTROL=ID+":unrelated";
     private record Case(String stage,String source,BlockPos pos,boolean disabled){
         String id(){return stage+"-"+(source.equals(TARGET)?"selected":"control");}
     }
-    private static final List<Case> CASES=NESTED?List.of(
+    private static final List<Case> CASES=RESTORE?List.of(
+        new Case("restored",TARGET,new BlockPos(-3,64,3),false),new Case("restored",CONTROL,new BlockPos(3,64,3),false)):NESTED?List.of(
         new Case("baseline",TARGET,new BlockPos(-3,64,3),false),new Case("baseline",CONTROL,new BlockPos(3,64,3),false),
         new Case("disabled",TARGET,new BlockPos(-3,64,7),true),new Case("disabled",CONTROL,new BlockPos(3,64,7),true)):List.of(
         new Case("baseline",TABLE,new BlockPos(-3,64,3),false),new Case("baseline",CONTROL,new BlockPos(3,64,3),false),
@@ -60,6 +62,7 @@ public final class ChestServerDriver {
     private int reloadAtBaseline;
     private boolean packSelectionChecked;
     private CompletableFuture<Void> packSelection;
+    private JsonObject restoreReference,initialNestedState;
 
     public ChestServerDriver(){
         require(PHASE.equals("chests")||NESTED,"Chest driver used outside its phase");
@@ -92,12 +95,28 @@ public final class ChestServerDriver {
             if(!ready){
                 if(++ticks<20)return;
                 if(NESTED&&!prepareApprovedLowerPack())return;
-                var service=ManagerService.get();service.catalog();check(service.rules().isEmpty(),"Fresh fixture starts without overrides");
+                var service=ManagerService.get();service.catalog();
+                if(RESTORE){
+                    restoreReference=read("nested-restore-reference.json");
+                    check(restoreReference.get("priorRunId").getAsString().equals("47031865430")
+                            &&restoreReference.get("candidateSha256").getAsString().equals(System.getenv("LRM_EXPECTED_SHA256")),"Restore starts from the accepted exact-package synthetic rule and baseline evidence");
+                    JsonArray rules=new JsonArray();service.rules().forEach(r->rules.add(r.toJson()));
+                    check(rules.equals(restoreReference.getAsJsonObject("disabledSelected").getAsJsonObject("nestedSourceState").get("rules"))&&rules.size()==1,"Only the prior native nested-reference disable was recreated before launch");
+                }else check(service.rules().isEmpty(),"Fresh fixture starts without overrides");
                 originalLoot=originalHash("loot_table");originalRecipes=originalHash("recipe");recipeIds=recipeIds();
                 if(NESTED){
                     check(service.catalog().sourcePack("loot_table",TARGET).equals("file/lrm-stack-lower"),"Nested reference comes from the unchanged approved lower pack");
                     originalChild=RuleEngine.hash(loadedTable(TABLE));originalControl=RuleEngine.hash(loadedTable(CONTROL));
-                    reloadAtBaseline=ReloadWitness.STARTED.get();nestedState(false);
+                    reloadAtBaseline=ReloadWitness.STARTED.get();nestedState(RESTORE);
+                    if(RESTORE){
+                        verifyRules(true);
+                        initialNestedState=new JsonObject();initialNestedState.addProperty("serverRevision",service.version());
+                        initialNestedState.addProperty("ruleCount",service.rules().size());initialNestedState.add("nestedSourceState",nestedState(true));
+                        JsonObject old=restoreReference.getAsJsonObject("disabledSelected");
+                        check(originalLoot.equals(old.get("originalLootResourcesSha256").getAsString())
+                                &&originalRecipes.equals(old.get("originalRecipeResourcesSha256").getAsString())
+                                &&recipeIds.equals(old.get("loadedRecipeIdsSha256").getAsString()),"Approved original resources and recipe IDs match the reused native baseline");
+                    }
                 }
                 var level=server.overworld();level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false,server);
                 level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false,server);
@@ -111,6 +130,7 @@ public final class ChestServerDriver {
                     JsonObject row=metadata();row.addProperty("stage",c.id());row.addProperty("when","initial-setup");row.add("raw",unopened(c));unopened.add(row);
                 }
                 ready=true;JsonObject d=metadata();d.addProperty("ready",true);write("server-ready-"+PHASE+".json",d);
+                if(RESTORE)report(false,null);
             }
             try(var stream=Files.list(ROOT)){
                 for(Path p:stream.filter(x->x.getFileName().toString().startsWith("request-")&&x.toString().endsWith(".json")).sorted().toList()){
@@ -156,7 +176,7 @@ public final class ChestServerDriver {
             case "chest_finish" ->{
                 check(ordinal==CASES.size()&&opens.size()==CASES.size()&&active==null,"All declared fresh native first-open cases completed exactly once");
                 check(actor().containerMenu==actor().inventoryMenu&&initialInventory.equals(inventory(actor())),"Final native menu closed and player inventory unchanged");
-                verifyRules(NESTED);retainedAndUnopened();completed=true;report(true,null);
+                verifyRules(NESTED&&!RESTORE);retainedAndUnopened();completed=true;report(true,null);
             }
             default ->throw new IllegalArgumentException("Unsupported chest fixture operation");
         }
@@ -196,18 +216,19 @@ public final class ChestServerDriver {
         var counts=s.getAsJsonObject("counts");int diamond=counts.get("minecraft:diamond").getAsInt(),emerald=counts.get("minecraft:emerald").getAsInt();
         if(c.source.equals(TARGET)){
             if(NESTED){
-                check(diamond+emerald==(c.disabled?0:3),c.disabled?"Disabled nested reference produces an empty fresh chest":"Eligible nested reference delivers exactly three child-table items before the edit");
+                check(diamond+emerald==(c.disabled?0:3),c.disabled?"Disabled nested reference produces an empty fresh chest":"Eligible nested reference delivers exactly three child-table items");
             }else{
                 check(diamond+emerald==3,"Exactly three selected-table rolls reached the actual chest");
                 if(c.disabled)check(diamond==0&&emerald==3,"Disabled diamond source produces only three emeralds in a fresh chest");
                 else check(diamond>0,"Matched selected chest provides a positive diamond control");
             }
-            if(c.stage.equals("restored"))check(s.get("slots").equals(retained.get("baseline-selected").get("slots")),"Rollback reproduces all 27 baseline slots for the same table and seed");
+            if(c.stage.equals("restored"))check(s.get("slots").equals(baseline(true).get("slots")),"Restoration reproduces all 27 baseline slots for the same table and seed");
         }else{
             check(diamond==1&&emerald==0,"Unaffected table still generates one diamond in each fresh control chest");
-            if(!c.stage.equals("baseline"))check(s.get("slots").equals(retained.get("baseline-control").get("slots")),"Control chest matches all 27 baseline slots for the same table and seed");
+            if(!c.stage.equals("baseline"))check(s.get("slots").equals(baseline(false).get("slots")),"Control chest matches all 27 baseline slots for the same table and seed");
         }
     }
+    private JsonObject baseline(boolean selected){return RESTORE?restoreReference.getAsJsonObject(selected?"baselineSelected":"baselineControl"):retained.get(selected?"baseline-selected":"baseline-control");}
     private void retainedAndUnopened()throws Exception{
         for(Case c:CASES){
             if(retained.containsKey(c.id()))check(resolved(c).get("slots").equals(retained.get(c.id()).get("slots")),"Previously opened contents retained without item movement: "+c.id());
@@ -255,7 +276,13 @@ public final class ChestServerDriver {
         check(weight==(disabled?0:1)&&quality==0,"Actual nested reference has the expected loaded weight and quality");
         String child=RuleEngine.hash(loadedTable(TABLE)),control=RuleEngine.hash(loadedTable(CONTROL));
         check(child.equals(originalChild)&&control.equals(originalControl),"Shared child and independent control tables are unchanged");
-        check(ReloadWitness.ACTIVE.get()==0&&!ServerReloads.active(server)&&ReloadWitness.STARTED.get()-reloadAtBaseline==(disabled?1:0),"Exactly one settled manager reload applies the single nested edit");
+        check(ReloadWitness.ACTIVE.get()==0&&!ServerReloads.active(server)&&ReloadWitness.STARTED.get()-reloadAtBaseline==(RESTORE?(disabled?0:1):(disabled?1:0)),"Exactly one settled manager reload applies the single nested edit");
+        if(RESTORE){
+            var prior=restoreReference.getAsJsonObject(disabled?"disabledSelected":"baselineSelected").getAsJsonObject("nestedSourceState");
+            check(RuleEngine.hash(table).equals(prior.get("loadedTableSha256").getAsString())
+                    &&child.equals(prior.get("childLoadedTableSha256").getAsString())
+                    &&control.equals(prior.get("controlLoadedTableSha256").getAsString()),"Actual parent, shared child and control match the accepted disabled or baseline runtime hashes");
+        }
         JsonObject d=new JsonObject();d.addProperty("source",TARGET);d.addProperty("path",ENTRY);d.add("loadedEntry",entry.deepCopy());
         d.addProperty("weight",weight);d.addProperty("quality",quality);d.addProperty("loadedTableSha256",RuleEngine.hash(table));
         d.addProperty("childLoadedTableSha256",child);d.addProperty("controlLoadedTableSha256",control);
@@ -272,7 +299,8 @@ public final class ChestServerDriver {
     private void report(boolean passed,Throwable failure)throws Exception{
         JsonObject d=metadata();d.addProperty("passed",passed);d.addProperty("complete",passed);d.add("checks",checks);d.add("unopenedWitnesses",unopened);d.add("containerOpenEvents",opens);d.add("states",states);
         d.addProperty("fixtureSetups",setups);d.addProperty("fixtureInventoryGrants",0);d.addProperty("directLootGenerationCalls",0);d.addProperty("matchedLootSeed",SEED);
-        d.addProperty("scope",NESTED?"Four distinct fresh single chests before/after one native nested-reference disable; no restart, rollback or child-table edit":"Six distinct fresh single chests placed before edits; real client first use resolves existing approved tables; all opened contents retained");
+        d.addProperty("scope",RESTORE?"One native Restore original and Apply removes the recreated accepted synthetic parent override; two fresh first opens match reused baseline; no disable matrix or persistence retest":NESTED?"Four distinct fresh single chests before/after one native nested-reference disable; no restart, rollback or child-table edit":"Six distinct fresh single chests placed before edits; real client first use resolves existing approved tables; all opened contents retained");
+        if(RESTORE&&initialNestedState!=null)d.add("initialNestedState",initialNestedState.deepCopy());
         d.addProperty("editedSource",TARGET);
         d.addProperty("matchingAssumptions","Same nonzero seed 42, same selected/control table per group, same zero-luck Survival player; approved tables contain no conditions, functions or position dependencies; no seed search");
         if(failure!=null)d.addProperty("failure",failure.toString());write("server-"+PHASE+".json",d);

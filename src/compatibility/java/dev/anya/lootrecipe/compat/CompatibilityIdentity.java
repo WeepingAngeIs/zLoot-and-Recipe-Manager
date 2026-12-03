@@ -27,7 +27,7 @@ public final class CompatibilityIdentity {
                 (KIND.equals("server")?"RecoveryServerDriver":"DedicatedClientDriver"),false,CompatibilityIdentity.class.getClassLoader()),fixture));
         if(PHASE.equals("crafting"))classes.add(checkClass(Class.forName("dev.anya.lootrecipe.compat."+
                 (KIND.equals("server")?"CraftingServerDriver":"DedicatedClientDriver"),false,CompatibilityIdentity.class.getClassLoader()),fixture));
-        if(Set.of("chests","nested-chests").contains(PHASE))classes.add(checkClass(Class.forName("dev.anya.lootrecipe.compat."+
+        if(Set.of("chests","nested-chests","nested-restore").contains(PHASE))classes.add(checkClass(Class.forName("dev.anya.lootrecipe.compat."+
                 (KIND.equals("server")?"ChestServerDriver":"DedicatedClientDriver"),false,CompatibilityIdentity.class.getClassLoader()),fixture));
         if(PHASE.startsWith("chest-"))classes.add(checkClass(Class.forName("dev.anya.lootrecipe.compat."+
                 (KIND.equals("server")?"ChestRestartServerDriver":"DedicatedClientDriver"),false,CompatibilityIdentity.class.getClassLoader()),fixture));
@@ -48,7 +48,7 @@ public final class CompatibilityIdentity {
                 classes.add(checkClass(Class.forName(name,false,CompatibilityIdentity.class.getClassLoader()),jar));
             if(KIND.equals("addon-client"))classes.add(checkClass(Class.forName("dev.anya.lootrecipe.client.ManagerScreen",false,CompatibilityIdentity.class.getClassLoader()),jar));
             d.add("productionJar",identity(jar));
-            if(PHASE.startsWith("recovery-")||PHASE.equals("panel")||PHASE.equals("crafting")||PHASE.equals("chests")||PHASE.startsWith("chest-")||PHASE.equals("nested-chests"))classes.add(checkClass(Class.forName("dev.anya.lootrecipe.core.RuleStore",false,CompatibilityIdentity.class.getClassLoader()),jar));
+            if(PHASE.startsWith("recovery-")||PHASE.equals("panel")||PHASE.equals("crafting")||PHASE.equals("chests")||PHASE.startsWith("chest-")||PHASE.equals("nested-chests")||PHASE.equals("nested-restore"))classes.add(checkClass(Class.forName("dev.anya.lootrecipe.core.RuleStore",false,CompatibilityIdentity.class.getClassLoader()),jar));
             require(identity(jar).get("sha256").getAsString().equals(System.getenv("LRM_EXPECTED_SHA256")),"Production JAR differs from pre-launch digest");
         }else{
             require(CompatibilityIdentity.class.getClassLoader().getResource("dev/anya/lootrecipe/LootRecipeManager.class")==null,"Addon class remains on bare-client classpath");

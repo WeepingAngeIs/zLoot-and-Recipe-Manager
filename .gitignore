@@ -24,4 +24,6 @@ prior-chest-evidence/
 chest-restart-evidence/
 prior-restart-evidence/
 nested-chest-evidence/
+prior-nested-evidence/
+nested-restore-evidence/
 ci/__pycache__/

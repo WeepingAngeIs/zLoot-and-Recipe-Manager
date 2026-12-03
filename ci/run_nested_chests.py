@@ -37,8 +37,8 @@ def validate_prior(candidate):
     return {"runId":PRIOR_RUN,"sourceCommit":PRIOR_COMMIT,"runUrl":m["runUrl"],"manifestSha256":PRIOR_MANIFEST,
             "sameProductionJar":True,"verifiedFiles":391,"scope":"Entire accepted restart/chest/crafting/panel bundle unchanged; earlier beta.2 checks retain original package and scope"}
 
-def approved_inputs():
-    matches=[p for p in PRIOR.rglob("manifest.json") if read(p).get("runId")=="46848893416"]
+def approved_inputs(prior=PRIOR):
+    matches=[p for p in prior.rglob("manifest.json") if read(p).get("runId")=="46848893416"]
     require(len(matches)==1,"Missing original approved public stack evidence")
     m=read(matches[0]);require(m["newStackChecksPassed"] and m["sourceCommit"]=="412349165c67ffaf3ab8196a3120b419b8591ece","Wrong public stack origin")
     previous=matches[0].parent/"inputs/original-public-stack/lower"
