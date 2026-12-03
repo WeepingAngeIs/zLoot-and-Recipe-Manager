@@ -38,6 +38,23 @@ All nine original captures were inspected and all 350 bundled checksums matched.
 Recipe and compact checks were reused, not repeated. The preceding fixture-only
 compile failure has no screenshot. See [native chest evidence and scope](native-chests.md).
 
+**Exact beta.3 normal restart persistence passed in
+[run 47020436328](https://github.com/WeepingAngeIs/zLoot-and-Recipe-Manager/actions/runs/47020436328),
+tested commit `648ede48f93589c714b96646eed7dd498cf2822c`.** One native
+selected-entry disable was saved, the dedicated server stopped normally,
+and new server/client processes reopened the same disposable save. The rule
+file bytes and loaded restriction persisted; the reopened editor showed the
+disable. Both original chests remained unresolved until native first use
+after restart. The selected chest yielded three emeralds/no diamonds and
+the control one diamond, with all slots matching the prior accepted result.
+Original resources, loaded recipe IDs and empty inventory were unchanged.
+Five new originals were inspected and all 391 bundled checksums matched.
+No before/disable/rollback matrix, recipe or compact case was repeated.
+The second client used the documented NeoForge `earlyWindowControl=false`
+workaround after a pre-gameplay early-display failure in the preceding run;
+default early-window startup is outside this pass. See
+[normal restart evidence, retained failure and scope](chest-restart.md).
+
 All server-class bytes match beta.2; the following older full-JAR results
 retain their original beta.2 scope and are not relabelled beta.3 passes.
 
